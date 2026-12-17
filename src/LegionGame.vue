@@ -11,6 +11,8 @@ import TableMuster from './TableMuster.vue'
 import ArmyRecap from './ArmyRecap.vue'
 import HandRoutes from './HandRoutes.vue'
 import PlayLines from './PlayLines.vue'
+import ExtraHandOffer from './ExtraHandOffer.vue'
+import {extraHandOffer,buyAndSelect} from './extraHandOffer.js'
 import {playLines,pickLine,echoPreview} from './roleLines.js'
 import {growthOption,escortRoutes,handRoutes,heldPair,pickHandRoute} from './handRoutes.js'
 import HudMark from './HudMark.vue'
@@ -721,6 +723,15 @@ const wingRisk=computed(()=>desktopTable.value && game.value.phase==='ready' && 
 const matchups = computed(() => formationMatch(game.value.allies,scoutSchedule.value,game.value.phase==='ready'?game.value.combatLedger?.orders:[]))
 const guardGap = computed(() => game.value.formation==='guard' && matchups.value.guard.line==='unled')
 const canDeploy = computed(() => ordersOpen.value && preview.value.canDeploy)
+const extraQuote=computed(()=>desktopTable.value && handDesk.value && !intro.value &&
+  feature('advanced') && !orderDetails.value && !trickArmed.value && !comparing.value &&
+  !onboarding.value?.suggestedIds ? extraHandOffer(game.value) : null)
+function buyLine(quote,route,event){
+  if(event.detail>1 || !extraQuote.value || !buyAndSelect(game.value,quote,route))return
+  pairMark.value=null
+  finishSelection(true)
+  note('已加购并选牌 · 可改选，出牌时免军令')
+}
 const handPrice = computed(() => rules.extraHandPrice(game.value))
 function purchaseHand(event) {
   if (event.detail > 1 || !rules.buyExtraHand(game.value,handPrice.value)) return
@@ -1380,7 +1391,8 @@ onBeforeUnmount(() => {
             class="reroute-hint">上阵缺游侠 · 选择「替换上阵」并把集火改派给新游侠，可启用「{{ preview.branch.name }}」。</div>
           <div class="poker-body">
           <HandRoutes v-if="comparing && routes.length" :routes="routes" :side-routes="sideRoutes" :pinned="!!selectedCount" @choose="previewRoute"/>
-          <PlayLines v-if="playOptions.length" :actor="hero" :lines="playOptions" @choose="tryLine"/>
+          <ExtraHandOffer v-if="extraQuote" :quote="extraQuote" @buy="buyLine"/>
+          <PlayLines v-else-if="playOptions.length" :actor="hero" :lines="playOptions" @choose="tryLine"/>
           <div class="order-cards">
           <Teleport :to="dealSlot || 'body'" :disabled="!desktopTable || !dealSlot">
           <div class="hand-heading"><h2>出牌征兵</h2>
@@ -1479,7 +1491,7 @@ onBeforeUnmount(() => {
           <div v-else-if="desk==='forge'" class="forge-modal embedded-panel"><div v-if="fusionReceipt" class="fusion-reveal"><HighTierReveal :receipt="fusionReceipt" :actual-unit="fusionReceipt.actualUnit" kind="fusion" :controls="false" :enabled="presentationEnabled" :speed="presentationSpeed" :reduced-motion="reducedMotion"/><div class="fusion-reveal-controls"><button class="key-tab" @click="presentationSpeed=presentationSpeed===1?2:1">{{ presentationSpeed }}×</button><button class="key-link" @click="skipPresentation">收起亮相 / 跳过欢呼</button></div></div><CampRoster @forget="forgetSkill" v-if="!fusionReceipt" :game="game" :pairs="pairs" :apply-merge="forge" @champion="chooseChampion" @lock="lockSoldier" @field-reserve="id=>{if(rules.fieldReserve(game,id)){audio.play('deploy');save()}}" @commission="appoint" @close="setDesk('orders')"/></div>
           <div v-else-if="desk==='brief'" class="brief-modal embedded-panel"><BattlePlan :mode="game.mode" :difficulty="game.difficulty" :quarry-name="scoutQuarry" :matchups="desktopTable?matchups:null" embedded :wave="scoutWaveInfo" :intel="scout" :schedule="scoutSchedule" :formation="game.formation" :in-shop="game.phase==='shop'"
             :ambush="ambushBrief(game)" :priority="focusTarget" :shooters="shooters" :guards="guards" :wing-cover="wingCover" @prioritize="prioritizeEnemy" @choose="changeFormation"/></div>
-          <section v-else-if="desk==='press'" class="inline-press"><CardPress :game="game" :apply="applyPrint"/></section>
+          <section v-else-if="desk==='press'" class="inline-press"><CardPress :game="game" :desktop="desktopTable" :apply="applyPrint"/></section>
           <section v-else-if="desk==='supply'" class="supply-section">
             <div class="section-title"><span>{{ game.rewardChosen ? '本波补给已领取' : '先选择一项战后补给' }}</span><small>{{ game.rewards.length }} 选一 · 免费</small></div><p class="reward-flow-hint ui-muted">{{ game.rewardChosen?'补给已兑现，可以购物或继续远征。':'先免费领取一项，再进入商店。' }}</p>
             <EconomySummary :settlement="game.lastSettlement" compact/>
@@ -1511,7 +1523,7 @@ onBeforeUnmount(() => {
           </section>
           <section v-else-if="desk==='menu'" class="scene-menu">
             <h2>随军手册</h2>
-            <WarCollege :research-open="feature('college')" v-if="feature('college') || Object.keys(BOOK_BRANCHES).some(k=>game.handLevels[k]>1)" :game="game" @complete="completeBook" @train="train" @book="pokerPanel='book'"/>
+            <WarCollege :desktop="desktopTable" :research-open="feature('college')" v-if="feature('college') || Object.keys(BOOK_BRANCHES).some(k=>game.handLevels[k]>1)" :game="game" @complete="completeBook" @train="train" @book="pokerPanel='book'"/>
             <div class="menu-actions">
               <button class="key-ink" @click="openCodex()"><KeyMark name="allies"/>军团图鉴</button>
               <button class="key-ink" @click="showHelp"><KeyMark name="book"/>玩法指南</button>

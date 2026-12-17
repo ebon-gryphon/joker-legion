@@ -3,7 +3,7 @@ import {computed,ref} from 'vue'
 import {REGIMENTS} from './orders.js'
 import {placementImpact,captainCue} from './tacticalBrief.js'
 import {quickFusionOffer,replacementOrder} from './recruitOrder.js'
-import {growthCompare} from './growthCompare.js'
+import {growthCompare,fusionBudget} from './growthCompare.js'
 import {branchFor} from './orderBranches.js'
 import {materialMatch} from './musterLead.js'
 import {materialShare,mergeKind,percentage,transferLabel} from './forge.js'
@@ -81,6 +81,7 @@ const promotions=computed(()=>p.tactical && action.value==='fusion'
   ? targets.value.filter((u,i)=>!u.locked && benefits.value[i].kind==='promote') : [])
 const promote=computed(()=>p.tactical && merge.value?.kind==='promote')
 const xp=computed(()=>growth.value?.training?.xp ?? 0)
+const budget=computed(()=>p.tactical && merge.value && fusionBudget(p.game,merge.value.cost))
 const compare=computed(()=>p.tactical && !!merge.value && !choosing.value && !editing.value)
 const quickReason=computed(()=>compare.value && target.value.locked && p.game.gold>=merge.value.cost
   ? '主兵已锁定，可手动确认融合。' : quick.value.reason)
@@ -181,7 +182,8 @@ function place() {
         <p v-if="hint" class="inherit-hint">{{ hint }}</p>
         <div v-if="compare || match || promote" class="train-alternative" data-training-benefit>
           <div class="growth-lines">
-            <div v-if="compare" data-fusion-growth><b>{{ merge.kind==='drill'?'传授':'融合' }} · {{ merge.cost?merge.cost+' 金':'免费' }}</b><span data-merge-xp>{{ gainText(growth.fusion) }}</span></div>
+            <div v-if="compare" data-fusion-growth><b>{{ merge.kind==='drill'?'传授':'融合' }} · {{ merge.cost?merge.cost+' 金':'免费' }}</b><span data-merge-xp>{{ gainText(growth.fusion) }}</span>
+              <span v-if="budget" data-fusion-budget> · {{ budget.due ? '还差 '+budget.due+' 金' : '付后余 '+budget.left+' 金' }}<template v-if="budget.pending">，安置后镀金 +{{ budget.pending }}</template></span></div>
             <div data-training-growth><b>同一主兵集训</b>{{ training }}</div>
             <small>{{ trainingLabel }} · 不升星，不继承职业与特技</small>
           </div>

@@ -4,8 +4,9 @@ import {BOOK_BRANCHES,activeBranch,branchFor} from './orderBranches.js'
 import KeyMark from './KeyMark.vue'
 import { computed, ref, watch } from 'vue'
 import { ORDER_BOOK, TRAINING_COST, MAX_ORDER_LEVEL, handScore } from './orders.js'
+import {sleeveStudy} from './sleevePlan.js'
 import { bestExample, sampleText, tryOrders } from './marketBuilds.js'
-const props = defineProps({ game: { type: Object, required: true }, researchOpen:{type:Boolean,default:true} })
+const props = defineProps({ desktop:Boolean, game: { type: Object, required: true }, researchOpen:{type:Boolean,default:true} })
 const emit=defineEmits(['train','book','complete'])
 const choice = ref('pair')
 const draft=ref(null)
@@ -16,6 +17,8 @@ const selecting=computed(()=>!!BOOK_BRANCHES[choice.value] && !current.value)
 const mayStudy=computed(()=>props.researchOpen && props.game.phase==='shop' && props.game.rewardChosen && !props.game.trainedHere)
 watch([choice,level,()=>props.game.wave],()=>{draft.value=null})
 const locked = computed(() => ORDER_BOOK[choice.value].secret && !props.game.discoveredHands.includes(choice.value))
+const keptTrial=computed(()=>props.desktop && mayStudy.value && !missing.value &&
+  sleeveStudy(props.game,choice.value))
 const trial=computed(()=>mayStudy.value && !locked.value && !missing.value
   ? bestExample(tryOrders(props.game,{study:choice.value})) : null)
 </script>
@@ -26,7 +29,11 @@ const trial=computed(()=>mayStudy.value && !locked.value && !missing.value
     <select class="key-select" v-model="choice" aria-label="选择研习牌型">
       <option v-for="(item, key) in ORDER_BOOK" :key="key" :value="key">{{ item.name }} · {{ item.secret && !game.discoveredHands.includes(key) ? '待发现' : 'Lv.' + game.handLevels[key] }}{{ game.handBranches[key]?' · '+branchFor(key,game.handBranches[key]).name : BOOK_BRANCHES[key] && game.handLevels[key]>1?' · 待免费补选':'' }}</option>
     </select>
-    <span v-if="trial" class="study-trial" data-study-fit>升一级试牌 · {{ sampleText(trial) }}（沿用上波牌面与加分、当前库存）</span>
+    <span v-if="keptTrial" class="study-trial" data-kept-study>
+      袖底 {{ keptTrial.face }} · 下波首手{{ choice==='pair'?'若成对':'单出' }} <b>{{ keptTrial.before }} → {{ keptTrial.after }} 分</b> ·
+      {{ game.gold>=TRAINING_COST?'研习后余 '+(game.gold-TRAINING_COST)+' 金':'还差 '+(TRAINING_COST-game.gold)+' 金' }}
+    </span>
+    <span v-else-if="trial" class="study-trial" data-study-fit>升一级试牌 · {{ sampleText(trial) }}（沿用上波牌面与加分、当前库存）</span>
     <BookBranchCards v-if="selecting && (missing || mayStudy)" :hand="choice" :level="missing?level:2" :selected="draft" @select="draft=$event"/>
     <p v-if="current" class="branch-study-line"><b>{{ current.name }} Lv.{{ level }}</b> · {{ current.description }}<template v-if="level===2"><br>Lv.3 · {{ branchFor(choice,current.id).describe(branchFor(choice,current.id).values[1]) }}</template></p>
     <button v-if="draft && selecting" class="key-link" type="button" @click="draft=null">取消选择</button>

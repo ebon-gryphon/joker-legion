@@ -4,6 +4,16 @@
 
 这是一个独立的 Vue 3、Vite 与 Canvas 2D 游戏 Demo。完整玩法、数值与角色设定见 [DESIGN.md](DESIGN.md)。
 
+## 1.15 · 这一手值得花金币吗？
+
+[查看玩法、实战截图和同局对照](docs/mvp-1.15-core.md) · [GitHub 构建记录](https://github.com/ebon-gryphon/joker-legion/actions/workflows/check.yml)
+
+在桌面版选夹层、险境、种子 39。跳过引导，前三手按「贪婪镀金」出牌，起始的 8 金加上赚来的 4 金，刚好够多买两手。先看清 56 分的牧师和 84 分的枪兵各能做什么。可以花金币预选，也可以留钱直接出战。改印、满编融合与藏牌研习同样能在付款前核对收益。
+
+![夹层前三手后的两种选择](docs/balance/1.15/05-options.png)
+
+需要离线版时，可在成功的 GitHub Actions 运行页下载 `joker-legion-offline-demo`，解压后打开 HTML。也可以在项目根目录运行 `bun run offline`。历史记录中的 `output/` 路径指本地验收产物，仓库只收录精选截图和统计。
+
 ## 当前内容
 
 - **标准远征。** 第六波迎战无冕之王，胜利后继续远征；第十二波清场后直接胜利，不再提供补给、商店或蓝水晶收入。两位首领各有可见蓄力、范围标记与独立技能。标准和险境分别以 12、8 点红心生命开局。
@@ -272,7 +282,7 @@ bun scripts/build-legion-demo.mjs --build
 
 交战时，原来的经验栏换成当波伤害、治疗或承伤。阵亡者留在原位并标明倒下。看完战果，可以对照护卫阵实际减免，再决定下波是否留一对给铁卫。
 
-[1.7 离线试玩](output/mvp17-identity/legion-demo.html) · [新旧版实机对照](output/mvp17-identity/compare.html) · [复测记录](docs/mvp-1.7-identity.md)
+1.7 离线试玩 `output/mvp17-identity/legion-demo.html` · 新旧版实机对照 `output/mvp17-identity/compare.html` · [复测记录](docs/mvp-1.7-identity.md)
 
 ### 1.8 · 戏法与受令培养
 
@@ -280,7 +290,7 @@ bun scripts/build-legion-demo.mjs --build
 
 险境从第 4 波起，出牌前先看看要培养谁。给他的战团下令，能拿到完整的集训属性或升星材料收益。缺盾时也可以把战令留给前排，经验照拿。标准难度保留原成长。
 
-[1.8 离线试玩](output/mvp18-core/legion-demo.html) · [同手改令对照与角色实测](docs/mvp-1.8-core.md)
+1.8 离线试玩 `output/mvp18-core/legion-demo.html` · [同手改令对照与角色实测](docs/mvp-1.8-core.md)
 
 ### 1.9 · 留对子还是冲高分
 
@@ -291,7 +301,7 @@ bun scripts/build-legion-demo.mjs --build
 
 止钟令仍只打断第一次鸣钟。选牌时看战场上方的预计路线，战后展开战报核对援军和夜翼各自造成的损失。满编时按 H 也会考虑传说新兵用于集训的价值，安置方式仍由你决定。
 
-[1.9 离线试玩](output/mvp19-core/legion-demo.html) · [固定种子与战报对照](docs/mvp-1.9-core.md)
+1.9 离线试玩 `output/mvp19-core/legion-demo.html` · [固定种子与战报对照](docs/mvp-1.9-core.md)
 
 ### 1.10 · 这件道具能让哪手牌过线
 
@@ -300,7 +310,7 @@ bun scripts/build-legion-demo.mjs --build
 - 荆棘圣杯每攒满 70 点有效治疗，反击离本次受疗者最近的三名敌人，每人基础伤害 15。前排受疗时，记得另守两翼。
 - 迟暮提灯让开场敌人第一次能普攻时多等 0.8 秒。鸣钟、祭司治疗和首领蓄力照常。战报会列出实际进入延迟的人数。
 
-[1.10 离线试玩](output/mvp110-core/legion-demo.html) · [险境 39 的顺子、活扣对照与验收](docs/mvp-1.10-core.md)
+1.10 离线试玩 `output/mvp110-core/legion-demo.html` · [险境 39 的顺子、活扣对照与验收](docs/mvp-1.10-core.md)
 
 ### 1.11 · 一张留牌、一次救险、一手双令
 
@@ -310,7 +320,7 @@ bun scripts/build-legion-demo.mjs --build
 
 标准远征终幕没有军饷。第十一波商店会说明分红筹码已无收益，不能误买。无尽挑战仍然可以购买。
 
-[1.11 离线试玩](output/mvp111-core/legion-demo.html) · [三组实战与购物对照](docs/mvp-1.11-core.md)
+1.11 离线试玩 `output/mvp111-core/legion-demo.html` · [三组实战与购物对照](docs/mvp-1.11-core.md)
 
 ### 1.12 · 同一副对子，多带一张值不值？
 
@@ -320,7 +330,7 @@ bun scripts/build-legion-demo.mjs --build
 - **最后的笑声**适合把主令给有机会抢先出手的战团。每波首次随打未计分的 ♠ 或 ♣，受主令者中第一个普攻的人引爆一次。每张 36 伤，最多算两张，至多命中三敌。
 - 两件搭档原来的阵亡效果都保留。出牌带来的收益单独列入战报。想比较原有升星、留对和亲征方案时，点「看阵型与培养」。
 
-[1.12 离线试玩](output/mvp112-core/legion-demo.html) · [同分出牌对照图](output/mvp112-core/compare.html) · [实测与局限](docs/mvp-1.12-core.md)
+1.12 离线试玩 `output/mvp112-core/legion-demo.html` · 同分出牌对照图 `output/mvp112-core/compare.html` · [实测与局限](docs/mvp-1.12-core.md)
 
 ### 1.13 · 下一手给谁？
 
@@ -331,7 +341,7 @@ bun scripts/build-legion-demo.mjs --build
 
 战报会标清哪两手接上了，实际救了几人、打中了谁。两件搭档的原有能力仍生效。
 
-[1.13 离线试玩](output/mvp113-core/legion-demo.html) · [两档尺寸实战对照](output/mvp113-core/compare.html) · [验收记录与局限](docs/mvp-1.13-core.md)
+1.13 离线试玩 `output/mvp113-core/legion-demo.html` · 两档尺寸实战对照 `output/mvp113-core/compare.html` · [验收记录与局限](docs/mvp-1.13-core.md)
 
 ### 1.14 · 同一副牌，六种打法
 
@@ -339,4 +349,4 @@ bun scripts/build-legion-demo.mjs --build
 
 想试一次分数和阵容的取舍，可以选鬼手、险境、种子 44。第一波把 ♥5 改成 ♥6 凑四条，再出葫芦和 ♣A，三手都令游侠。领第一项补给，跳过购物。第二波看看同一张 ♣K 怎么用。降成 Q 是 700 分四条，升成 A 是 64 分对子，能为两名铁卫补进一名牧师。
 
-[1.14 离线试玩](output/mvp114-core/legion-demo.html) · [桌面对照](output/mvp114-core/compare.html) · [六角色实战记录](docs/mvp-1.14-core.md)
+1.14 离线试玩 `output/mvp114-core/legion-demo.html` · 桌面对照 `output/mvp114-core/compare.html` · [六角色实战记录](docs/mvp-1.14-core.md)

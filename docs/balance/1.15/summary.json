@@ -1,0 +1,150 @@
+{
+  "first": 37,
+  "count": 36,
+  "verified": 24,
+  "summary": [
+    {
+      "arm": "save",
+      "games": 36,
+      "wins": 33,
+      "deaths": 26,
+      "losses": 78,
+      "hands": 1275,
+      "held": 333,
+      "paid": 0,
+      "buy": 0,
+      "study": 0,
+      "fusion": 0,
+      "earned": 1197,
+      "balance": 10020,
+      "wonInstead": [],
+      "lostInstead": [],
+      "aboveOpening": []
+    },
+    {
+      "arm": "study",
+      "games": 36,
+      "wins": 34,
+      "deaths": 23,
+      "losses": 29,
+      "hands": 1275,
+      "held": 335,
+      "paid": 0,
+      "buy": 0,
+      "study": 1900,
+      "fusion": 0,
+      "earned": 1196,
+      "balance": 8168,
+      "wonInstead": [
+        37,
+        55
+      ],
+      "lostInstead": [
+        69
+      ],
+      "aboveOpening": []
+    },
+    {
+      "arm": "partner",
+      "games": 36,
+      "wins": 36,
+      "deaths": 11,
+      "losses": 8,
+      "hands": 1296,
+      "held": 336,
+      "paid": 0,
+      "buy": 0,
+      "study": 0,
+      "fusion": 860,
+      "earned": 1185,
+      "balance": 9247,
+      "wonInstead": [
+        37,
+        42,
+        55
+      ],
+      "lostInstead": [],
+      "aboveOpening": []
+    },
+    {
+      "arm": "extra",
+      "games": 36,
+      "wins": 35,
+      "deaths": 14,
+      "losses": 46,
+      "hands": 2135,
+      "held": 373,
+      "paid": 839,
+      "buy": 4982,
+      "study": 0,
+      "fusion": 0,
+      "earned": 1771,
+      "balance": 5694,
+      "wonInstead": [
+        37,
+        42,
+        55
+      ],
+      "lostInstead": [
+        64
+      ],
+      "aboveOpening": [
+        {
+          "seed": 39,
+          "wave": 1,
+          "gap": 4
+        },
+        {
+          "seed": 40,
+          "wave": 1,
+          "gap": 4
+        },
+        {
+          "seed": 41,
+          "wave": 1,
+          "gap": 4
+        },
+        {
+          "seed": 43,
+          "wave": 1,
+          "gap": 4
+        },
+        {
+          "seed": 44,
+          "wave": 1,
+          "gap": 4
+        },
+        {
+          "seed": 45,
+          "wave": 1,
+          "gap": 4
+        },
+        {
+          "seed": 51,
+          "wave": 1,
+          "gap": 4
+        },
+        {
+          "seed": 52,
+          "wave": 1,
+          "gap": 4
+        },
+        {
+          "seed": 53,
+          "wave": 1,
+          "gap": 4
+        },
+        {
+          "seed": 54,
+          "wave": 1,
+          "gap": 4
+        },
+        {
+          "seed": 69,
+          "wave": 1,
+          "gap": 4
+        }
+      ]
+    }
+  ]
+}

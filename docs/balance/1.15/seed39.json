@@ -1,0 +1,384 @@
+[
+  {
+    "hands": [
+      {
+        "before": 8,
+        "cost": 0,
+        "source": "diamond",
+        "cards": [
+          "♣A",
+          "♣3",
+          "♠3",
+          "♦3",
+          "♠A"
+        ],
+        "hint": [
+          "♣A",
+          "♣3",
+          "♠3",
+          "♦3",
+          "♠A"
+        ],
+        "highest": [
+          "♣A",
+          "♣3",
+          "♠3",
+          "♦3",
+          "♠A"
+        ],
+        "highestScore": 284,
+        "score": 284,
+        "target": "knight",
+        "profession": "盾卫",
+        "earned": 1,
+        "balance": 9
+      },
+      {
+        "before": 9,
+        "cost": 0,
+        "source": "diamond",
+        "cards": [
+          "♠5",
+          "♣4",
+          "♦4",
+          "♦5"
+        ],
+        "hint": [
+          "♠5",
+          "♣4",
+          "♦4",
+          "♦5"
+        ],
+        "highest": [
+          "♠5",
+          "♣4",
+          "♦4",
+          "♦5"
+        ],
+        "highestScore": 76,
+        "score": 76,
+        "target": "knight",
+        "profession": "枪兵",
+        "earned": 2,
+        "balance": 11
+      },
+      {
+        "before": 11,
+        "cost": 0,
+        "source": "diamond",
+        "cards": [
+          "♦K"
+        ],
+        "hint": [
+          "♠2",
+          "♣9",
+          "♥9",
+          "♥2"
+        ],
+        "highest": [
+          "♠2",
+          "♣9",
+          "♥9",
+          "♥2"
+        ],
+        "highestScore": 84,
+        "score": 15,
+        "target": "knight",
+        "profession": "刀兵",
+        "earned": 1,
+        "balance": 12
+      }
+    ],
+    "result": {
+      "phase": "shop",
+      "before": 3719496562,
+      "rng": 616683109,
+      "life": 8,
+      "seconds": 11.133333333333304,
+      "deaths": 0,
+      "losses": 0,
+      "earned": 4,
+      "balance": 29
+    }
+  },
+  {
+    "hands": [
+      {
+        "before": 8,
+        "cost": 0,
+        "source": "diamond",
+        "cards": [
+          "♣A",
+          "♣3",
+          "♠3",
+          "♦3",
+          "♠A"
+        ],
+        "hint": [
+          "♣A",
+          "♣3",
+          "♠3",
+          "♦3",
+          "♠A"
+        ],
+        "highest": [
+          "♣A",
+          "♣3",
+          "♠3",
+          "♦3",
+          "♠A"
+        ],
+        "highestScore": 284,
+        "score": 284,
+        "target": "knight",
+        "profession": "盾卫",
+        "earned": 1,
+        "balance": 9
+      },
+      {
+        "before": 9,
+        "cost": 0,
+        "source": "diamond",
+        "cards": [
+          "♠5",
+          "♣4",
+          "♦4",
+          "♦5"
+        ],
+        "hint": [
+          "♠5",
+          "♣4",
+          "♦4",
+          "♦5"
+        ],
+        "highest": [
+          "♠5",
+          "♣4",
+          "♦4",
+          "♦5"
+        ],
+        "highestScore": 76,
+        "score": 76,
+        "target": "knight",
+        "profession": "枪兵",
+        "earned": 2,
+        "balance": 11
+      },
+      {
+        "before": 11,
+        "cost": 0,
+        "source": "diamond",
+        "cards": [
+          "♦K"
+        ],
+        "hint": [
+          "♠2",
+          "♣9",
+          "♥9",
+          "♥2"
+        ],
+        "highest": [
+          "♠2",
+          "♣9",
+          "♥9",
+          "♥2"
+        ],
+        "highestScore": 84,
+        "score": 15,
+        "target": "knight",
+        "profession": "刀兵",
+        "earned": 1,
+        "balance": 12
+      },
+      {
+        "before": 12,
+        "cost": 4,
+        "source": "H",
+        "cards": [
+          "♣9",
+          "♥9"
+        ],
+        "hint": [
+          "♣9",
+          "♥9"
+        ],
+        "highest": [
+          "♠2",
+          "♣9",
+          "♥9",
+          "♥2"
+        ],
+        "highestScore": 84,
+        "score": 56,
+        "target": "knight",
+        "profession": "随军牧师",
+        "earned": 0,
+        "balance": 8
+      }
+    ],
+    "result": {
+      "phase": "shop",
+      "before": 2455825222,
+      "rng": 3647979065,
+      "life": 8,
+      "seconds": 11.133333333333304,
+      "deaths": 0,
+      "losses": 0,
+      "earned": 4,
+      "balance": 25
+    }
+  },
+  {
+    "hands": [
+      {
+        "before": 8,
+        "cost": 0,
+        "source": "diamond",
+        "cards": [
+          "♣A",
+          "♣3",
+          "♠3",
+          "♦3",
+          "♠A"
+        ],
+        "hint": [
+          "♣A",
+          "♣3",
+          "♠3",
+          "♦3",
+          "♠A"
+        ],
+        "highest": [
+          "♣A",
+          "♣3",
+          "♠3",
+          "♦3",
+          "♠A"
+        ],
+        "highestScore": 284,
+        "score": 284,
+        "target": "knight",
+        "profession": "盾卫",
+        "earned": 1,
+        "balance": 9
+      },
+      {
+        "before": 9,
+        "cost": 0,
+        "source": "diamond",
+        "cards": [
+          "♠5",
+          "♣4",
+          "♦4",
+          "♦5"
+        ],
+        "hint": [
+          "♠5",
+          "♣4",
+          "♦4",
+          "♦5"
+        ],
+        "highest": [
+          "♠5",
+          "♣4",
+          "♦4",
+          "♦5"
+        ],
+        "highestScore": 76,
+        "score": 76,
+        "target": "knight",
+        "profession": "枪兵",
+        "earned": 2,
+        "balance": 11
+      },
+      {
+        "before": 11,
+        "cost": 0,
+        "source": "diamond",
+        "cards": [
+          "♦K"
+        ],
+        "hint": [
+          "♠2",
+          "♣9",
+          "♥9",
+          "♥2"
+        ],
+        "highest": [
+          "♠2",
+          "♣9",
+          "♥9",
+          "♥2"
+        ],
+        "highestScore": 84,
+        "score": 15,
+        "target": "knight",
+        "profession": "刀兵",
+        "earned": 1,
+        "balance": 12
+      },
+      {
+        "before": 12,
+        "cost": 4,
+        "source": "H",
+        "cards": [
+          "♣9",
+          "♥9"
+        ],
+        "hint": [
+          "♣9",
+          "♥9"
+        ],
+        "highest": [
+          "♠2",
+          "♣9",
+          "♥9",
+          "♥2"
+        ],
+        "highestScore": 84,
+        "score": 56,
+        "target": "knight",
+        "profession": "随军牧师",
+        "earned": 0,
+        "balance": 8
+      },
+      {
+        "before": 8,
+        "cost": 8,
+        "source": "diamond",
+        "cards": [
+          "♠2",
+          "♥2",
+          "♦2"
+        ],
+        "hint": [
+          "♠2",
+          "♥2",
+          "♦2"
+        ],
+        "highest": [
+          "♠2",
+          "♥2",
+          "♦2"
+        ],
+        "highestScore": 108,
+        "score": 108,
+        "target": "knight",
+        "profession": "长弓手",
+        "earned": 1,
+        "balance": 1
+      }
+    ],
+    "result": {
+      "phase": "shop",
+      "before": 1192153882,
+      "rng": 2384307725,
+      "life": 8,
+      "seconds": 8.866666666666646,
+      "deaths": 0,
+      "losses": 0,
+      "earned": 5,
+      "balance": 18
+    }
+  }
+]

@@ -2,6 +2,7 @@ import {pendingMerge} from './recruitOrder.js'
 import {transferSkillLabel} from './forge.js'
 import {BUILD_PASSIVE_BY_ID,hasBuildPassive} from './buildPassives.js'
 import {copies} from './gameState.js'
+import {diamondGold} from './itemEffects.js'
 import {activeLessons,LESSONS,soldierValue,trainingPreview} from './training.js'
 
 // Compare the two placement choices before the common order is applied.
@@ -32,4 +33,14 @@ export function growthCompare(game,targetId) {
     transfer=learned.length?'新增传承 · '+learned.map(id=>LESSONS[id].name).join('、'):'无新增职业或传承'
   }
   return {training,merge,fusion,transfer,spendsWhistle}
+}
+
+// A pending recruit has not issued its order yet. Keep any prospective
+// diamond payment separate from the gold usable to accept a paid merge.
+export function fusionBudget(game,cost){
+  const offer=game.pendingRecruit
+  if(!offer || offer.source==='enlist' || !cost)return null
+  const pending=copies(game,'diamond-bank')
+    ? diamondGold(offer.cards.filter(c=>offer.preview.scoringIds.includes(c.id))) : 0
+  return {left:Math.max(0,game.gold-cost),due:Math.max(0,cost-game.gold),pending}
 }

@@ -1,0 +1,1400 @@
+{
+  "save": [
+    {
+      "wave": 1,
+      "opening": 8,
+      "buy": 0,
+      "study": 0,
+      "fusion": 0,
+      "hands": [
+        {
+          "ids": [
+            "card-13"
+          ],
+          "slots": [
+            "♠A"
+          ],
+          "target": "knight",
+          "cost": 2,
+          "grade": 0,
+          "key": "high",
+          "cards": [
+            "♠A"
+          ],
+          "score": 16,
+          "paid": false,
+          "fee": 0,
+          "income": 0,
+          "balance": 8,
+          "held": false
+        },
+        {
+          "ids": [
+            "card-39"
+          ],
+          "slots": [
+            "♣A"
+          ],
+          "target": "knight",
+          "cost": 2,
+          "grade": 0,
+          "key": "high",
+          "cards": [
+            "♣A"
+          ],
+          "score": 16,
+          "paid": false,
+          "fee": 0,
+          "income": 0,
+          "balance": 8,
+          "held": false
+        },
+        {
+          "ids": [
+            "card-32",
+            "card-23",
+            "card-33",
+            "card-9",
+            "card-21"
+          ],
+          "slots": [
+            "♣7",
+            "♥J",
+            "♣8",
+            "♠10",
+            "♥9"
+          ],
+          "target": "knight",
+          "cost": 5,
+          "grade": 2,
+          "key": "straight",
+          "cards": [
+            "♣7",
+            "♥J",
+            "♣8",
+            "♠10",
+            "♥9"
+          ],
+          "score": 296,
+          "paid": false,
+          "fee": 0,
+          "income": 0,
+          "balance": 8,
+          "held": false
+        }
+      ],
+      "phase": "shop",
+      "before": 3719496565,
+      "rng": 616683112,
+      "life": 8,
+      "seconds": 9.399999999999977,
+      "deaths": 0,
+      "losses": 0,
+      "earned": 0,
+      "balance": 25,
+      "reward": "gold-purse",
+      "saved": "♦5"
+    },
+    {
+      "wave": 2,
+      "opening": 28,
+      "buy": 0,
+      "study": 0,
+      "fusion": 0,
+      "hands": [
+        {
+          "ids": [
+            "card-195",
+            "card-156"
+          ],
+          "slots": [
+            "♦9",
+            "♠9"
+          ],
+          "target": "healer",
+          "cost": 3,
+          "grade": 1,
+          "key": "pair",
+          "cards": [
+            "♦9",
+            "♠9"
+          ],
+          "score": 56,
+          "paid": false,
+          "fee": 0,
+          "income": 1,
+          "balance": 29,
+          "held": false
+        },
+        {
+          "ids": [
+            "card-197"
+          ],
+          "slots": [
+            "♦J"
+          ],
+          "target": "healer",
+          "cost": 2,
+          "grade": 0,
+          "key": "high",
+          "cards": [
+            "♦J"
+          ],
+          "score": 15,
+          "paid": false,
+          "fee": 0,
+          "income": 1,
+          "balance": 30,
+          "held": false
+        },
+        {
+          "ids": [
+            "card-43"
+          ],
+          "slots": [
+            "♦5"
+          ],
+          "target": "healer",
+          "cost": 2,
+          "grade": 0,
+          "placement": {
+            "id": "contract-6",
+            "job": "blade",
+            "target": "ally-211",
+            "action": "quick-fusion"
+          },
+          "key": "high",
+          "cards": [
+            "♦5"
+          ],
+          "score": 10,
+          "paid": false,
+          "fee": 0,
+          "income": 1,
+          "balance": 31,
+          "held": true
+        }
+      ],
+      "phase": "shop",
+      "before": 3768285162,
+      "rng": 4264662138,
+      "life": 8,
+      "seconds": 13.799999999999962,
+      "deaths": 0,
+      "losses": 0,
+      "earned": 3,
+      "balance": 46,
+      "reward": "gold-purse",
+      "saved": "♦8"
+    },
+    {
+      "wave": 3,
+      "opening": 49,
+      "buy": 0,
+      "study": 0,
+      "fusion": 0,
+      "hands": [
+        {
+          "ids": [
+            "card-384",
+            "card-379",
+            "card-380",
+            "card-378",
+            "card-388"
+          ],
+          "slots": [
+            "♠10",
+            "♠5",
+            "♠6",
+            "♠4",
+            "♠A"
+          ],
+          "target": "knight",
+          "cost": 5,
+          "grade": 2,
+          "placement": {
+            "id": "contract-7",
+            "job": "fire",
+            "target": "ally-59",
+            "action": "training"
+          },
+          "key": "flush",
+          "cards": [
+            "♠10",
+            "♠5",
+            "♠6",
+            "♠4",
+            "♠A"
+          ],
+          "score": 284,
+          "paid": false,
+          "fee": 0,
+          "income": 0,
+          "balance": 49,
+          "held": false
+        },
+        {
+          "ids": [
+            "card-402",
+            "card-417",
+            "card-376",
+            "card-391"
+          ],
+          "slots": [
+            "♣2",
+            "♦4",
+            "♠2",
+            "♥4"
+          ],
+          "target": "knight",
+          "cost": 4,
+          "grade": 1,
+          "placement": {
+            "id": "contract-8",
+            "job": "pike",
+            "target": "ally-64",
+            "action": "training"
+          },
+          "key": "twoPair",
+          "cards": [
+            "♣2",
+            "♦4",
+            "♠2",
+            "♥4"
+          ],
+          "score": 64,
+          "paid": false,
+          "fee": 0,
+          "income": 1,
+          "balance": 50,
+          "held": false
+        },
+        {
+          "ids": [
+            "card-194",
+            "card-395"
+          ],
+          "slots": [
+            "♦8",
+            "♥8"
+          ],
+          "target": "knight",
+          "cost": 3,
+          "grade": 1,
+          "placement": {
+            "id": "contract-9",
+            "job": "priest",
+            "target": "ally-203",
+            "action": "quick-fusion"
+          },
+          "key": "pair",
+          "cards": [
+            "♦8",
+            "♥8"
+          ],
+          "score": 52,
+          "paid": false,
+          "fee": 0,
+          "income": 1,
+          "balance": 51,
+          "held": true
+        }
+      ],
+      "phase": "shop",
+      "before": 1353672276,
+      "rng": 586377912,
+      "life": 8,
+      "seconds": 19.366666666666788,
+      "deaths": 0,
+      "losses": 0,
+      "earned": 2,
+      "balance": 65,
+      "reward": "same-hand",
+      "saved": "♦7"
+    },
+    {
+      "wave": 4,
+      "opening": 65,
+      "buy": 0,
+      "study": 0,
+      "fusion": 0,
+      "hands": [
+        {
+          "ids": [
+            "card-636",
+            "card-662"
+          ],
+          "slots": [
+            "♠Q",
+            "♣Q"
+          ],
+          "target": "healer",
+          "cost": 3,
+          "grade": 1,
+          "placement": {
+            "id": "contract-10",
+            "job": "priest",
+            "target": "ally-211",
+            "action": "training"
+          },
+          "key": "pair",
+          "cards": [
+            "♠Q",
+            "♣Q"
+          ],
+          "score": 60,
+          "paid": false,
+          "fee": 0,
+          "income": 0,
+          "balance": 65,
+          "held": false
+        },
+        {
+          "ids": [
+            "card-420"
+          ],
+          "slots": [
+            "♦7"
+          ],
+          "target": "healer",
+          "cost": 2,
+          "grade": 0,
+          "placement": {
+            "id": "contract-11",
+            "job": "blade",
+            "target": "ally-54",
+            "action": "quick-fusion"
+          },
+          "key": "high",
+          "cards": [
+            "♦7"
+          ],
+          "score": 12,
+          "paid": false,
+          "fee": 0,
+          "income": 1,
+          "balance": 66,
+          "held": true
+        },
+        {
+          "ids": [
+            "card-637"
+          ],
+          "slots": [
+            "♠K"
+          ],
+          "target": "healer",
+          "cost": 2,
+          "grade": 0,
+          "placement": {
+            "id": "contract-12",
+            "job": "blade",
+            "target": "ally-59",
+            "action": "quick-fusion"
+          },
+          "key": "high",
+          "cards": [
+            "♠K"
+          ],
+          "score": 18,
+          "paid": false,
+          "fee": 0,
+          "income": 0,
+          "balance": 66,
+          "held": false
+        }
+      ],
+      "phase": "shop",
+      "before": 1970355346,
+      "rng": 635166509,
+      "life": 8,
+      "seconds": 19.133333333333443,
+      "deaths": 0,
+      "losses": 0,
+      "earned": 1,
+      "balance": 82,
+      "reward": "power",
+      "saved": "♣K"
+    },
+    {
+      "wave": 5,
+      "opening": 82,
+      "buy": 0,
+      "study": 0,
+      "fusion": 0,
+      "hands": [
+        {
+          "ids": [
+            "card-1017",
+            "card-1004"
+          ],
+          "slots": [
+            "♣7",
+            "♥7"
+          ],
+          "target": "healer",
+          "cost": 3,
+          "grade": 0,
+          "placement": {
+            "id": "contract-13",
+            "job": "priest",
+            "target": "ally-64",
+            "action": "training"
+          },
+          "key": "pair",
+          "cards": [
+            "♣7",
+            "♥7"
+          ],
+          "score": 48,
+          "paid": false,
+          "fee": 0,
+          "income": 0,
+          "balance": 82,
+          "held": false
+        },
+        {
+          "ids": [
+            "card-1035"
+          ],
+          "slots": [
+            "♦Q"
+          ],
+          "target": "healer",
+          "cost": 2,
+          "grade": 0,
+          "placement": {
+            "id": "contract-14",
+            "job": "blade",
+            "target": "ally-203",
+            "action": "training"
+          },
+          "key": "high",
+          "cards": [
+            "♦Q"
+          ],
+          "score": 15,
+          "paid": false,
+          "fee": 0,
+          "income": 1,
+          "balance": 83,
+          "held": false
+        },
+        {
+          "ids": [
+            "card-663",
+            "card-1016",
+            "card-1021",
+            "card-1018",
+            "card-1014"
+          ],
+          "slots": [
+            "♣K",
+            "♣6",
+            "♣J",
+            "♣8",
+            "♣4"
+          ],
+          "target": "healer",
+          "cost": 5,
+          "grade": 2,
+          "placement": {
+            "id": "contract-15",
+            "job": "fire",
+            "target": "ally-211",
+            "action": "training"
+          },
+          "key": "flush",
+          "cards": [
+            "♣K",
+            "♣6",
+            "♣J",
+            "♣8",
+            "♣4"
+          ],
+          "score": 292,
+          "paid": false,
+          "fee": 0,
+          "income": 0,
+          "balance": 83,
+          "held": true
+        }
+      ],
+      "phase": "lost",
+      "before": 2019143943,
+      "rng": 3779192259,
+      "life": 0,
+      "seconds": 43,
+      "deaths": 5,
+      "losses": 8,
+      "earned": 1,
+      "balance": 83,
+      "failure": "timeout"
+    }
+  ],
+  "partner": [
+    {
+      "wave": 1,
+      "opening": 8,
+      "buy": 0,
+      "study": 0,
+      "fusion": 0,
+      "hands": [
+        {
+          "ids": [
+            "card-13"
+          ],
+          "slots": [
+            "♠A"
+          ],
+          "target": "knight",
+          "cost": 2,
+          "grade": 0,
+          "key": "high",
+          "cards": [
+            "♠A"
+          ],
+          "score": 16,
+          "paid": false,
+          "fee": 0,
+          "income": 0,
+          "balance": 8,
+          "held": false
+        },
+        {
+          "ids": [
+            "card-39"
+          ],
+          "slots": [
+            "♣A"
+          ],
+          "target": "knight",
+          "cost": 2,
+          "grade": 0,
+          "key": "high",
+          "cards": [
+            "♣A"
+          ],
+          "score": 16,
+          "paid": false,
+          "fee": 0,
+          "income": 0,
+          "balance": 8,
+          "held": false
+        },
+        {
+          "ids": [
+            "card-32",
+            "card-23",
+            "card-33",
+            "card-9",
+            "card-21"
+          ],
+          "slots": [
+            "♣7",
+            "♥J",
+            "♣8",
+            "♠10",
+            "♥9"
+          ],
+          "target": "knight",
+          "cost": 5,
+          "grade": 2,
+          "key": "straight",
+          "cards": [
+            "♣7",
+            "♥J",
+            "♣8",
+            "♠10",
+            "♥9"
+          ],
+          "score": 296,
+          "paid": false,
+          "fee": 0,
+          "income": 0,
+          "balance": 8,
+          "held": false
+        }
+      ],
+      "phase": "shop",
+      "before": 3719496565,
+      "rng": 616683112,
+      "life": 8,
+      "seconds": 9.399999999999977,
+      "deaths": 0,
+      "losses": 0,
+      "earned": 0,
+      "balance": 25,
+      "reward": "gold-purse",
+      "saved": "♦5"
+    },
+    {
+      "wave": 2,
+      "opening": 28,
+      "buy": 0,
+      "study": 0,
+      "fusion": 0,
+      "hands": [
+        {
+          "ids": [
+            "card-195",
+            "card-156"
+          ],
+          "slots": [
+            "♦9",
+            "♠9"
+          ],
+          "target": "healer",
+          "cost": 3,
+          "grade": 1,
+          "key": "pair",
+          "cards": [
+            "♦9",
+            "♠9"
+          ],
+          "score": 56,
+          "paid": false,
+          "fee": 0,
+          "income": 1,
+          "balance": 29,
+          "held": false
+        },
+        {
+          "ids": [
+            "card-197"
+          ],
+          "slots": [
+            "♦J"
+          ],
+          "target": "healer",
+          "cost": 2,
+          "grade": 0,
+          "key": "high",
+          "cards": [
+            "♦J"
+          ],
+          "score": 15,
+          "paid": false,
+          "fee": 0,
+          "income": 1,
+          "balance": 30,
+          "held": false
+        },
+        {
+          "ids": [
+            "card-43"
+          ],
+          "slots": [
+            "♦5"
+          ],
+          "target": "healer",
+          "cost": 2,
+          "grade": 0,
+          "placement": {
+            "id": "contract-6",
+            "job": "blade",
+            "target": "ally-211",
+            "action": "quick-fusion"
+          },
+          "key": "high",
+          "cards": [
+            "♦5"
+          ],
+          "score": 10,
+          "paid": false,
+          "fee": 0,
+          "income": 1,
+          "balance": 31,
+          "held": true
+        }
+      ],
+      "phase": "shop",
+      "before": 3768285162,
+      "rng": 4264662138,
+      "life": 8,
+      "seconds": 13.799999999999962,
+      "deaths": 0,
+      "losses": 0,
+      "earned": 3,
+      "balance": 46,
+      "reward": "gold-purse",
+      "saved": "♦8"
+    },
+    {
+      "wave": 3,
+      "opening": 49,
+      "buy": 0,
+      "study": 0,
+      "fusion": 5,
+      "hands": [
+        {
+          "ids": [
+            "card-384",
+            "card-379",
+            "card-380",
+            "card-378",
+            "card-388"
+          ],
+          "slots": [
+            "♠10",
+            "♠5",
+            "♠6",
+            "♠4",
+            "♠A"
+          ],
+          "target": "knight",
+          "cost": 5,
+          "grade": 2,
+          "placement": {
+            "id": "contract-7",
+            "job": "fire",
+            "target": "ally-54",
+            "primary": "blade",
+            "share": 0.5,
+            "action": "quick-fusion"
+          },
+          "key": "flush",
+          "cards": [
+            "♠10",
+            "♠5",
+            "♠6",
+            "♠4",
+            "♠A"
+          ],
+          "score": 284,
+          "paid": false,
+          "fee": 5,
+          "income": 0,
+          "balance": 44,
+          "held": false
+        },
+        {
+          "ids": [
+            "card-402",
+            "card-417",
+            "card-376",
+            "card-391"
+          ],
+          "slots": [
+            "♣2",
+            "♦4",
+            "♠2",
+            "♥4"
+          ],
+          "target": "knight",
+          "cost": 4,
+          "grade": 1,
+          "placement": {
+            "id": "contract-8",
+            "job": "pike",
+            "target": "ally-64",
+            "action": "training"
+          },
+          "key": "twoPair",
+          "cards": [
+            "♣2",
+            "♦4",
+            "♠2",
+            "♥4"
+          ],
+          "score": 64,
+          "paid": false,
+          "fee": 0,
+          "income": 1,
+          "balance": 45,
+          "held": false
+        },
+        {
+          "ids": [
+            "card-194",
+            "card-395"
+          ],
+          "slots": [
+            "♦8",
+            "♥8"
+          ],
+          "target": "knight",
+          "cost": 3,
+          "grade": 1,
+          "placement": {
+            "id": "contract-9",
+            "job": "priest",
+            "target": "ally-203",
+            "action": "quick-fusion"
+          },
+          "key": "pair",
+          "cards": [
+            "♦8",
+            "♥8"
+          ],
+          "score": 52,
+          "paid": false,
+          "fee": 0,
+          "income": 1,
+          "balance": 46,
+          "held": true
+        }
+      ],
+      "phase": "shop",
+      "before": 1353672276,
+      "rng": 586377912,
+      "life": 8,
+      "seconds": 17.36666666666669,
+      "deaths": 0,
+      "losses": 0,
+      "earned": 2,
+      "balance": 60,
+      "reward": "same-hand",
+      "saved": "♦7"
+    },
+    {
+      "wave": 4,
+      "opening": 60,
+      "buy": 0,
+      "study": 0,
+      "fusion": 5,
+      "hands": [
+        {
+          "ids": [
+            "card-605",
+            "card-631"
+          ],
+          "slots": [
+            "♠Q",
+            "♣Q"
+          ],
+          "target": "healer",
+          "cost": 3,
+          "grade": 1,
+          "placement": {
+            "id": "contract-10",
+            "job": "priest",
+            "target": "ally-59",
+            "primary": "blade",
+            "share": 0.5,
+            "action": "quick-fusion"
+          },
+          "key": "pair",
+          "cards": [
+            "♠Q",
+            "♣Q"
+          ],
+          "score": 60,
+          "paid": false,
+          "fee": 5,
+          "income": 0,
+          "balance": 55,
+          "held": false
+        },
+        {
+          "ids": [
+            "card-420"
+          ],
+          "slots": [
+            "♦7"
+          ],
+          "target": "healer",
+          "cost": 2,
+          "grade": 0,
+          "placement": {
+            "id": "contract-11",
+            "job": "blade",
+            "target": "ally-59",
+            "action": "quick-fusion"
+          },
+          "key": "high",
+          "cards": [
+            "♦7"
+          ],
+          "score": 12,
+          "paid": false,
+          "fee": 0,
+          "income": 1,
+          "balance": 56,
+          "held": true
+        },
+        {
+          "ids": [
+            "card-606"
+          ],
+          "slots": [
+            "♠K"
+          ],
+          "target": "healer",
+          "cost": 2,
+          "grade": 0,
+          "placement": {
+            "id": "contract-12",
+            "job": "blade",
+            "target": "ally-54",
+            "action": "quick-fusion"
+          },
+          "key": "high",
+          "cards": [
+            "♠K"
+          ],
+          "score": 18,
+          "paid": false,
+          "fee": 0,
+          "income": 0,
+          "balance": 56,
+          "held": false
+        }
+      ],
+      "phase": "shop",
+      "before": 1970355346,
+      "rng": 635166509,
+      "life": 8,
+      "seconds": 18.133333333333393,
+      "deaths": 0,
+      "losses": 0,
+      "earned": 1,
+      "balance": 72,
+      "reward": "power",
+      "saved": "♣K"
+    },
+    {
+      "wave": 5,
+      "opening": 72,
+      "buy": 0,
+      "study": 0,
+      "fusion": 0,
+      "hands": [
+        {
+          "ids": [
+            "card-978",
+            "card-965"
+          ],
+          "slots": [
+            "♣7",
+            "♥7"
+          ],
+          "target": "healer",
+          "cost": 3,
+          "grade": 0,
+          "placement": {
+            "id": "contract-13",
+            "job": "priest",
+            "target": "ally-64",
+            "action": "training"
+          },
+          "key": "pair",
+          "cards": [
+            "♣7",
+            "♥7"
+          ],
+          "score": 48,
+          "paid": false,
+          "fee": 0,
+          "income": 0,
+          "balance": 72,
+          "held": false
+        },
+        {
+          "ids": [
+            "card-996"
+          ],
+          "slots": [
+            "♦Q"
+          ],
+          "target": "healer",
+          "cost": 2,
+          "grade": 0,
+          "placement": {
+            "id": "contract-14",
+            "job": "blade",
+            "target": "ally-203",
+            "action": "training"
+          },
+          "key": "high",
+          "cards": [
+            "♦Q"
+          ],
+          "score": 15,
+          "paid": false,
+          "fee": 0,
+          "income": 1,
+          "balance": 73,
+          "held": false
+        },
+        {
+          "ids": [
+            "card-632",
+            "card-977",
+            "card-982",
+            "card-979",
+            "card-975"
+          ],
+          "slots": [
+            "♣K",
+            "♣6",
+            "♣J",
+            "♣8",
+            "♣4"
+          ],
+          "target": "healer",
+          "cost": 5,
+          "grade": 2,
+          "placement": {
+            "id": "contract-15",
+            "job": "fire",
+            "target": "ally-211",
+            "action": "training"
+          },
+          "key": "flush",
+          "cards": [
+            "♣K",
+            "♣6",
+            "♣J",
+            "♣8",
+            "♣4"
+          ],
+          "score": 292,
+          "paid": false,
+          "fee": 0,
+          "income": 0,
+          "balance": 73,
+          "held": true
+        }
+      ],
+      "phase": "shop",
+      "before": 2019143943,
+      "rng": 1691861658,
+      "life": 8,
+      "seconds": 26.100000000000456,
+      "deaths": 0,
+      "losses": 0,
+      "earned": 1,
+      "balance": 91,
+      "reward": "heart-oath",
+      "saved": "♦9"
+    }
+  ],
+  "ready": {
+    "save": {
+      "gold": 83,
+      "crystals": 20,
+      "formation": "guard",
+      "rng": 2019143943,
+      "energy": 6,
+      "life": 8,
+      "hand": [
+        "♠A",
+        "♦9",
+        "♠2",
+        "♦8",
+        "♠Q",
+        "♥Q",
+        "♣10",
+        "♥6"
+      ],
+      "army": [
+        {
+          "id": "ally-54",
+          "job": "blade",
+          "level": 2,
+          "hp": 461,
+          "atk": 61,
+          "heal": 0,
+          "shield": 0
+        },
+        {
+          "id": "ally-59",
+          "job": "blade",
+          "level": 2,
+          "hp": 587,
+          "atk": 82,
+          "heal": 0,
+          "shield": 0
+        },
+        {
+          "id": "ally-64",
+          "job": "cavalry",
+          "level": 1,
+          "hp": 597,
+          "atk": 71,
+          "heal": 0,
+          "shield": 0
+        },
+        {
+          "id": "ally-203",
+          "job": "priest",
+          "level": 2,
+          "hp": 614,
+          "atk": 75,
+          "heal": 162,
+          "shield": 61
+        },
+        {
+          "id": "ally-211",
+          "job": "blade",
+          "level": 2,
+          "hp": 718,
+          "atk": 100,
+          "heal": 0,
+          "shield": 0
+        }
+      ]
+    },
+    "partner": {
+      "gold": 73,
+      "crystals": 20,
+      "formation": "guard",
+      "rng": 2019143943,
+      "energy": 6,
+      "life": 8,
+      "hand": [
+        "♠A",
+        "♦9",
+        "♠2",
+        "♦8",
+        "♠Q",
+        "♥Q",
+        "♣10",
+        "♥6"
+      ],
+      "army": [
+        {
+          "id": "ally-54",
+          "job": "blade",
+          "jobs": [
+            "blade",
+            "fire"
+          ],
+          "level": 2,
+          "hp": 675,
+          "atk": 130,
+          "heal": 0,
+          "shield": 0
+        },
+        {
+          "id": "ally-59",
+          "job": "blade",
+          "jobs": [
+            "blade",
+            "priest"
+          ],
+          "level": 2,
+          "hp": 505,
+          "atk": 66,
+          "heal": 59,
+          "shield": 0
+        },
+        {
+          "id": "ally-64",
+          "job": "cavalry",
+          "level": 1,
+          "hp": 597,
+          "atk": 71,
+          "heal": 0,
+          "shield": 0
+        },
+        {
+          "id": "ally-203",
+          "job": "priest",
+          "level": 2,
+          "hp": 614,
+          "atk": 75,
+          "heal": 162,
+          "shield": 61
+        },
+        {
+          "id": "ally-211",
+          "job": "blade",
+          "level": 2,
+          "hp": 658,
+          "atk": 90,
+          "heal": 0,
+          "shield": 0
+        }
+      ]
+    }
+  },
+  "fixedRecipients": [
+    {
+      "paidWaves": [],
+      "waves": [
+        {
+          "wave": 3,
+          "opening": 51,
+          "phase": "shop",
+          "before": 1353672276,
+          "rng": 586377912,
+          "life": 8,
+          "seconds": 19.233333333333448,
+          "deaths": 0,
+          "losses": 0,
+          "earned": 2,
+          "balance": 65
+        },
+        {
+          "wave": 4,
+          "opening": 66,
+          "phase": "shop",
+          "before": 1970355346,
+          "rng": 635166509,
+          "life": 8,
+          "seconds": 19.466666666666793,
+          "deaths": 0,
+          "losses": 0,
+          "earned": 1,
+          "balance": 82
+        },
+        {
+          "wave": 5,
+          "opening": 83,
+          "phase": "lost",
+          "before": 2019143943,
+          "rng": 3779192259,
+          "life": 0,
+          "seconds": 43,
+          "deaths": 5,
+          "losses": 8,
+          "earned": 1,
+          "balance": 83,
+          "failure": "timeout"
+        }
+      ]
+    },
+    {
+      "paidWaves": [
+        3
+      ],
+      "waves": [
+        {
+          "wave": 3,
+          "opening": 46,
+          "phase": "shop",
+          "before": 1353672276,
+          "rng": 586377912,
+          "life": 8,
+          "seconds": 17.36666666666669,
+          "deaths": 0,
+          "losses": 0,
+          "earned": 2,
+          "balance": 60
+        },
+        {
+          "wave": 4,
+          "opening": 61,
+          "phase": "shop",
+          "before": 1970355346,
+          "rng": 635166509,
+          "life": 8,
+          "seconds": 18.133333333333393,
+          "deaths": 0,
+          "losses": 0,
+          "earned": 1,
+          "balance": 77
+        },
+        {
+          "wave": 5,
+          "opening": 78,
+          "phase": "shop",
+          "before": 2019143943,
+          "rng": 428190318,
+          "life": 8,
+          "seconds": 33.800000000000644,
+          "deaths": 2,
+          "losses": 0,
+          "earned": 1,
+          "balance": 96
+        }
+      ]
+    },
+    {
+      "paidWaves": [
+        4
+      ],
+      "waves": [
+        {
+          "wave": 3,
+          "opening": 51,
+          "phase": "shop",
+          "before": 1353672276,
+          "rng": 586377912,
+          "life": 8,
+          "seconds": 19.233333333333448,
+          "deaths": 0,
+          "losses": 0,
+          "earned": 2,
+          "balance": 65
+        },
+        {
+          "wave": 4,
+          "opening": 61,
+          "phase": "shop",
+          "before": 1970355346,
+          "rng": 635166509,
+          "life": 8,
+          "seconds": 18.266666666666733,
+          "deaths": 0,
+          "losses": 0,
+          "earned": 1,
+          "balance": 77
+        },
+        {
+          "wave": 5,
+          "opening": 78,
+          "phase": "lost",
+          "before": 2019143943,
+          "rng": 3779192259,
+          "life": 0,
+          "seconds": 43,
+          "deaths": 5,
+          "losses": 8,
+          "earned": 1,
+          "balance": 78,
+          "failure": "timeout"
+        }
+      ]
+    },
+    {
+      "paidWaves": [
+        3,
+        4
+      ],
+      "waves": [
+        {
+          "wave": 3,
+          "opening": 46,
+          "phase": "shop",
+          "before": 1353672276,
+          "rng": 586377912,
+          "life": 8,
+          "seconds": 17.36666666666669,
+          "deaths": 0,
+          "losses": 0,
+          "earned": 2,
+          "balance": 60
+        },
+        {
+          "wave": 4,
+          "opening": 56,
+          "phase": "shop",
+          "before": 1970355346,
+          "rng": 635166509,
+          "life": 8,
+          "seconds": 18.133333333333393,
+          "deaths": 0,
+          "losses": 0,
+          "earned": 1,
+          "balance": 72
+        },
+        {
+          "wave": 5,
+          "opening": 73,
+          "phase": "shop",
+          "before": 2019143943,
+          "rng": 1691861658,
+          "life": 8,
+          "seconds": 26.100000000000456,
+          "deaths": 0,
+          "losses": 0,
+          "earned": 1,
+          "balance": 91
+        }
+      ]
+    }
+  ]
+}

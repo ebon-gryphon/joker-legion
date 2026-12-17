@@ -4,10 +4,12 @@ import { computed, ref } from 'vue'
 import { PRINTS_PER_WAVE, printingCost } from './engine.js'
 import { getCardDesign } from './cardCatalog.js'
 import PixelSprite from './PixelSprite.vue'
-const props = defineProps({ game: { type: Object, required: true }, apply: { type: Function, required: true } })
+import { printTrial } from './printTrial.js'
+const props = defineProps({ game: { type: Object, required: true }, apply: { type: Function, required: true }, desktop:Boolean })
 const source = ref(null), targets = ref([]), receipt = ref('')
 const face = card => card.suit + card.rank
 const price = computed(() => printingCost(props.game, targets.value.length))
+const trial = computed(() => props.desktop && source.value && printTrial(props.game,source.value.id,targets.value))
 function reset() { source.value = null; targets.value = [] }
 function choose(card) {
   if (!source.value) { receipt.value = ''; source.value = card; return }
@@ -41,6 +43,24 @@ function confirm() {
     </button>
   </div>
   <div v-if="source && targets.length" class="ui-flow" aria-live="polite"><span><small>原牌</small>{{ game.hand.filter(card=>targets.includes(card.id)).map(face).join('、') }}</span> → <span><small>改印结果</small>{{ face(source) }} × {{ targets.length }}</span></div>
+  <section v-if="trial" class="print-trial" data-print-trial aria-live="polite" aria-label="同一组手牌试算">
+    <div v-for="(row,i) of [trial.before,trial.after]" :key="i" class="trial-hand"
+      :data-print-before="i===0?'':null" :data-print-after="i===1?'':null">
+      <strong>{{ i?'改后试打':'原牌试打' }}</strong>
+      <span class="trial-faces">{{ row.faces.join(' ') }}</span>
+      <span>{{ row.name }} <b>{{ row.score }}</b> 分</span>
+      <span>{{ row.profession }} · 至少{{ row.floor }}</span>
+      <span>{{ row.cost?row.cost+' 军令':'免军令' }}</span>
+      <span v-if="row.gold!==null">镀金 {{ row.gold?'+'+row.gold:0 }} 金</span>
+    </div>
+    <div data-print-budget :class="{short:!trial.affordable}">
+      <span>改印 {{ trial.price }} 金</span>
+      <span v-if="trial.extra">{{ game.handsLeft?'这手军令不足':'本波手数用尽' }}，另需加一手 {{ trial.extra }} 金免军令</span>
+      <span v-if="trial.shortfall">{{ trial.extra?'打出这组牌':'改印' }}还差 {{ trial.shortfall }} 金</span>
+      <span v-else>出牌前余 {{ game.gold-trial.price-trial.extra }} 金</span>
+      <span v-if="trial.after.overflow">满编需安置新兵</span>
+    </div>
+  </section>
   <p v-if="receipt" class="receipt" role="status">{{ receipt }}</p>
   <details v-if="Object.keys(game.cardEdits).length"><summary class="key-disclosure"><KeyMark name="order"/>本局已改动 {{ Object.keys(game.cardEdits).length }} 张</summary>
     <div class="edits"><span v-for="(current, original) in game.cardEdits" :key="original">{{ original }} → {{ current }}</span></div>
@@ -52,6 +72,14 @@ function confirm() {
 </template>
 
 <style scoped>
+.print-trial{font:clamp(14px,1vw,17px)/1.5 var(--ui-body);color:#e3d6bf;font-variant-numeric:tabular-nums}
+.trial-hand{display:grid;align-items:center;grid-template-columns:4.6em minmax(9em,1.25fr) 1fr 1.1fr 4em 6em;gap:8px;padding:5px 12px}
+.trial-faces{font:bold 1.1em/1.4 Georgia,serif;word-spacing:.16em}
+.trial-hand b{font-size:1.14em}
+[data-print-after]{background:#283d36;color:#c2efd6;box-shadow:inset 3px 0 #8bcbae}
+[data-print-after] b{color:#ffe1a3}
+[data-print-budget]{display:flex;flex-wrap:wrap;gap:4px 16px;padding:7px 12px;color:#f1d6a8}
+[data-print-budget].short{color:#ffb7a3}
 h2{margin:0;color:#f0d6b4;font:700 28px var(--serif)}
 .press-intro,.press-pay small{color:#c0afc9;font-size:13px;line-height:1.65}
 .press-wallet,.press-step,.press-pay{display:flex;align-items:center;justify-content:space-between;gap:10px}
