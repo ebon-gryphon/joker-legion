@@ -1,9 +1,11 @@
+import { materialMatch } from './musterLead.js'
+import { MUSTER_GROWTH } from './campaignRules.js'
 import {developmentWave,ENDLESS} from './endless.js'
 import { lastingStat } from './standingArmy.js'
 import { combinedRewardModifiers } from './rewardModifiers.js'
 import { ascendedGrade, QUALITIES } from './quality.js'
-import { earnedTraining, trainingBonus, soldierValue, inheritLessons, LESSONS } from './training.js'
-import { professionId, combinedProfessionJobs, professionJobs } from './professionFusion.js'
+import { earnedTraining, trainingBonus, soldierValue, inheritLessons, LESSONS, orderGrowth } from './training.js'
+import { professionId, combinedProfessionJobs, professionJobs, usesHealingPower, activeProfessionJobs, HEALING_JOBS } from './professionFusion.js'
 import { getCardDesign } from './cardCatalog.js'
 import { JOBS } from './jobs.js'
 import {unmodifiedBuildStat,previewBuildUnitStats} from './buildPassives.js'
@@ -56,20 +58,44 @@ export function workshopPairs(game) {
   return pairs
 }
 
-function materialShare(game,leader,donor,kind) {
-  const base=kind==='ascend'?.5:kind==='profession'?1:kind==='promote'?.8:.6
-  if(game.mode!=='endless' || game.wave<=12)return base
-  if(kind==='profession'){
-    const known=professionJobs(leader)
-    if(professionJobs(donor).some(id=>!known.includes(id)))return base
-  }
+export function professionTransfer(leader,donor) {
+  const known=professionJobs(leader)
+  // A same-job drill may already have taught the lesson. It can still be
+  // promoted to a full first partner if the main soldier has none yet.
+  const learned=professionJobs(donor).filter(id=>!known.includes(id) &&
+    (known.length===1 || !leader.lessons?.includes(id)))
+  const tier=!learned.length?'knownJob':known.length===1?'firstPartner':'newLesson'
+  return {tier,learned,share:MUSTER_GROWTH[tier]}
+}
+
+export function materialShare(game,leader,donor,kind) {
+  // This changes only the material's rolled base stats. XP, lessons, star
+  // rank, talents and the original profession are settled independently.
+  if (materialMatch(game,leader,donor,kind)?.matched === false) return 0
+  const transfer=kind==='profession'?professionTransfer(leader,donor):null
+  const promotion=kind==='promote' && game.pendingRecruit?.unit.id===donor.id && game.pendingRecruit.source!=='enlist'
+    ? orderGrowth(game,leader).share : MUSTER_GROWTH.promoteShare
+  const base=transfer?.share ?? (kind==='ascend'?.5:kind==='promote'?promotion:.6)
+  if(game.mode!=='endless' || game.wave<=12 || transfer?.learned.length)return base
   const force=Math.max(unmodifiedBuildStat(leader,'atk'),unmodifiedBuildStat(leader,'heal'))
   return base/Math.sqrt(Math.max(1,force/ENDLESS.veteranAttack))
 }
 
+export const percentage = share => Number((share*100).toFixed(2))+'%'
+
+export function transferSkillLabel(leader,donor) {
+  const {tier,learned}=professionTransfer(leader,donor)
+  return tier==='firstPartner'?'首副职 · '+JOBS[learned[0]].skill:
+    tier==='newLesson'?'传承 · '+(LESSONS[learned[0]]?.name || JOBS[learned[0]].name):'已有职业 · 能力不叠加'
+}
+
+export function transferLabel(game,leader,donor) {
+  return transferSkillLabel(leader,donor)+' · 属性 '+percentage(materialShare(game,leader,donor,'profession'))
+}
+
 export function mergePreview(game, leaderId, donorId, kind) {
   if (game.phase !== 'ready') return null
-  const members = [...game.allies, ...(game.reserves || [])]
+  const members = [...game.allies, ...(game.reserves || []), ...(game.pendingRecruit?[game.pendingRecruit.unit]:[])]
   const leader = members.find(unit => unit.id === leaderId)
   const donor = members.find(unit => unit.id === donorId)
   if ((game.reserves?.includes(leader) || game.reserves?.includes(donor)) && kind !== 'ascend') return null
@@ -79,21 +105,34 @@ export function mergePreview(game, leaderId, donorId, kind) {
   const share=materialShare(game,leader,donor,kind)
   const trained = earnedTraining(donor, game.wave)
   const retained = earnedTraining(leader, game.wave)
-  const xp = Math.min(999,(leader.trainingXp || 0) + (ascending ? soldierValue(donor) : donor.trainingXp || 0))
+  // A fresh fusion material has a training value even before its first battle.
+  // Veterans transfer the stored XP under the existing forge rule. Ascension uses their full value.
+  const materialXp=ascending || !donor.trainingXp ? soldierValue(donor) : donor.trainingXp
+  const xp=Math.min(999,(leader.trainingXp || 0)+materialXp)
   const before = trainingBonus(leader.trainingXp || 0,developmentWave(game)), after = trainingBonus(xp,developmentWave(game))
   const gainHp = after.hp-before.hp, gainAtk=after.atk-before.atk
   const maxHp = leader.maxHp + gainHp + Math.round((lastingStat(donor,'maxHp') - trained.hp) * share)
   const skills=[...new Set([leader.fusion,donor.fusion,...(leader.fusionSkills || []),...(donor.fusionSkills || [])].filter(Boolean))]
+  const jobs=profession || leader.fusionJobs || donor.fusionJobs ? {fusionJobs:combinedProfessionJobs(leader,donor)} : {}
+  // A priest's light lesson scales with attack. Do not sell unused healing
+  // power as a gain when no active job or inherited fusion skill uses it.
+  const canHeal=usesHealingPower({...leader,...jobs,fusionSkills:skills,fusion:FUSION_BY_ID[kind]?.id || leader.fusion})
+  // A same-job star promotion trains the main soldier's existing active partner.
+  // A lesson or a partner arriving with the material does not qualify.
+  const trainsPartner=kind==='promote' && HEALING_JOBS.includes(activeProfessionJobs(leader)[1])
+  const trainingHeal=canHeal && (leader.type==='healer' || profession || trainsPartner) ? gainAtk : 0
+  const inheritedHeal=canHeal ? Math.round(Math.max(0,unmodifiedBuildStat(donor,'heal')-trained.atk)*share) : 0
   const result={
     ...combinedRewardModifiers(leader,donor),
     ...(ascending ? {grade:leader.grade + 1} : {}),
-    ...(profession || leader.fusionJobs || donor.fusionJobs ? {fusionJobs:combinedProfessionJobs(leader,donor)} : {}),
+    ...jobs,
     ...(skills.length && (profession || leader.fusionSkills || donor.fusionSkills || donor.fusion) ? {fusionSkills:skills,skillCharge:leader.skillCharge || 0} : {}),
-    ...(profession ? {range:Math.max(leader.range,donor.range), speed:Math.max(leader.speed,donor.speed), period:Math.min(leader.period,lastingStat(donor,'period'))} : {}),
+    // Range, speed and cadence stay with the main job, including its temporary orders.
+    ...(profession ? {range:leader.range, speed:leader.speed, period:leader.period} : {}),
     lessons:inheritLessons(leader, donor),
     trainingXp:xp, trainingGrowth:{hp:retained.hp + gainHp, atk:retained.atk + gainAtk}, level: ascending ? Math.max(leader.level, donor.level) : profession ? leader.level : leader.level + 1, maxHp, hp: Math.min(maxHp, leader.hp + gainHp + Math.round(Math.max(0,donor.hp-trained.hp) * share)),
     atk: leader.atk-(leader.buildPassiveStats?.atk || 0) + gainAtk + Math.round((unmodifiedBuildStat(donor,'atk')-trained.atk) * share),
-    heal: leader.heal-(leader.buildPassiveStats?.heal || 0) + (leader.type === 'healer' || profession && (leader.heal>0 || donor.heal>0) ? gainAtk : 0) + Math.round(Math.max(0,unmodifiedBuildStat(donor,'heal')-trained.atk) * share),
+    heal: leader.heal-(leader.buildPassiveStats?.heal || 0) + trainingHeal + inheritedHeal,
   }
   Object.assign(result,previewBuildUnitStats(game,{...leader,...result,...(FUSION_BY_ID[kind]?{fusion:kind}:{})},{clean:true}))
   return result
@@ -113,7 +152,7 @@ export function materialIdentity(unit) {
 export function mergeWarning(game, leaderId, donorId, kind='promote') {
   const preview=mergePreview(game,leaderId,donorId,kind)
   if(!preview) return null
-  const members=[...game.allies,...(game.reserves || [])]
+  const members=[...game.allies,...(game.reserves || []),...(game.pendingRecruit?[game.pendingRecruit.unit]:[])]
   const leader=members.find(u=>u.id===leaderId),donor=members.find(u=>u.id===donorId)
   const main=materialIdentity(leader),material=materialIdentity(donor)
   const share=materialShare(game,leader,donor,kind)
@@ -122,8 +161,8 @@ export function mergeWarning(game, leaderId, donorId, kind='promote') {
   const warning={kind,leader:main,donor:material,share,retainedQuality:quality,
     title:kind==='promote'?'升星会消耗一名副兵':'合编会消耗一名副兵',
     identity:kind==='ascend'?'保留主兵身份，品质升为'+quality+'。':'保留主兵身份与'+quality+'品质，副兵的'+material.quality+'品质不会转移。',
-    attributes:'副兵永久基础属性按 '+Math.round(share*100)+'% 并入'+(share<1?'，其余 '+Math.round((1-share)*100)+'% 不保留（按项取整）。':'；临时战令加成不会转成永久属性。'),
-    training:'副兵 '+material.xp+' 经验及已学能力合入主兵；重复能力只保留一份。',lostXp,
+    attributes:'副兵永久基础属性按 '+percentage(share)+' 并入'+(share<1?'，其余 '+percentage(1-share)+' 不保留（按项取整）。':'；临时战令加成不会转成永久属性。'),
+    training:'主兵经验 '+main.xp+' → '+preview.trainingXp+'（实得 '+(preview.trainingXp-main.xp)+'）。首个副职随主职业出手，其余按传承技触发，同名不叠加。',lostXp,
     requiresConfirmation:kind==='promote' && (share<1 || material.grade>0 || material.xp>0 || material.skills.length>1),
     highValue:material.grade>main.grade || material.grade>=2 || material.xp>0 || material.skills.length>1,
     nextLevel:preview.level}

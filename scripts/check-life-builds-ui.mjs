@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {assignRouteRecruit} from './assign-route-recruit.mjs'
 // Public-action prefixes produce every fixture; browser battles use only the real main ticker.
 // Run only after economy/reward core is frozen. Uses a fresh isolated Chrome profile.
 import assert from 'node:assert/strict'
@@ -115,7 +116,7 @@ try {
       for(const id of ids)await setup('s.chooseCard('+JSON.stringify(id)+')')
     }else if(entry.type==='target')await setup('s.target('+JSON.stringify(p.target)+')')
     else if(entry.type==='deploy'){
-      await setup('s.doDeploy()');after=await saved()
+      await setup('s.doDeploy()');await assignRouteRecruit(run,click);after=await saved()
       assert.equal(after.lastDeploy.key,p.expectedKey,'Actual UI hand key at '+entry.n)
       assert.equal(after.lastDeploy.score,p.expectedScore,'Actual UI score at '+entry.n)
       await wait("document.querySelector('.score-sequence')?.dataset.complete==='true'",160,25)
@@ -131,14 +132,15 @@ try {
       assert.deepEqual(before.rewards.map(row=>row.id),p.offers,'Real three offers at '+entry.n)
       if(await run("!!document.querySelector('.wave-victory>button')"))await click('.wave-victory>button')
       await wait('!!document.querySelector('+JSON.stringify('.reward-card[data-reward='+p.id+']')+')');assert.equal(before.rewards.length,3);assert.ok(p.offers.includes(p.id));await click('.reward-card[data-reward='+p.id+']');
+      if(p.branch){await click('[data-book-branch='+p.branch+']');await click('[data-confirm-reward-branch]')}
       await wait("!!document.querySelector('.field-market')");waves.find(row=>row.wave===entry.wave).claimed=p.id;
       if([1,5,6,10,12].includes(entry.wave))await shot('journey-wave'+entry.wave+'-claimed-shop')
     }else if(entry.type==='buy'){
       assert.deepEqual(before.shop,p.offers,'Real seeded shop offers at '+entry.n)
       const item=JOKERS.find(item=>item.id===p.id),status=shopActionAvailability(before,'buy',p.id);assert.equal(status.available,true);
       await click('.purchase-button[aria-label='+JSON.stringify('购买'+item.name+' · '+status.price+' 蓝水晶')+']');waves.find(row=>row.wave===entry.wave).purchases ||= [];waves.find(row=>row.wave===entry.wave).purchases.push(p.id)
-    }else if(entry.type==='research')await setup('s.train('+JSON.stringify(p.key)+')')
-    else if(entry.type==='next-wave'){await desk('market');await click('.field-advance')}
+    }else if(entry.type==='research')await setup('s.train('+JSON.stringify(p.key)+','+JSON.stringify(p.branch)+')')
+    else if(entry.type==='next-wave'){await desk('market');await click('.field-advance');await assignRouteRecruit(run,click)}
     else if(entry.type==='battle-start'){
       const result=await battleUntilShop('journey-wave'+entry.wave)
       if(entry.wave===12){assert.equal(result.phase,'won');assert.deepEqual(result.rewards,[]);assert.deepEqual(result.shop,[]);assert.equal(result.lastSettlement,null);assert.equal(result.crystals,before.crystals);assert.equal(result.gold,before.gold);assert.equal(await run("document.querySelectorAll('.reward-card,.field-market').length"),0)}else{assert.equal(result.rewards.length,3,'Every non-terminal cleared wave offers three real rewards');assert.equal(result.phase,'shop');assert.equal(result.crystals-before.crystals,waveCrystalIncome(entry.wave))}

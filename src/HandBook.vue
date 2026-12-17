@@ -1,4 +1,5 @@
 <script setup>
+import {branchFor} from './orderBranches.js'
 import KeyMark from './KeyMark.vue'
 import { computed, ref } from 'vue'
 import PixelSprite from './PixelSprite.vue'
@@ -6,7 +7,7 @@ import { QUALITIES } from './quality.js'
 import { DETACHMENTS } from './recruitment.js'
 import { QUALITY_OUTFITS, outfitFrame } from './outfits.js'
 import { ORDER_BOOK, handScore, describeBonus } from './orders.js'
-defineProps({ levels: { type: Object, required: true }, discovered: { type: Array, required: true } })
+defineProps({ branches:Object, levels: { type: Object, required: true }, discovered: { type: Array, required: true } })
 defineEmits(['close'])
 const tab = ref('regular'), companion = ref('fullHouse')
 function showWardrobe(key = 'fullHouse') {
@@ -48,6 +49,7 @@ const rows = computed(() => Object.entries(ORDER_BOOK).filter(([, rule]) => !!ru
         <span v-for="(face, index) in rule.example.split(' ')" :key="index" :class="{ warm: ['♥','♦'].includes(face[0]) }">{{ face }}</span>
       </div>
       <p><b>{{ DETACHMENTS[key].name }} ×{{ DETACHMENTS[key].count }}</b> · 初始一星 · {{ rule.pattern }}。{{ rule.order }}消耗 {{ rule.cost }} 军令。</p>
+      <small v-if="branches?.[key]">已选分支 · {{ branchFor(key,branches[key])?.name }} Lv.{{ levels[key] }}</small>
       <small>基础战令　{{ describeBonus(rule) }}</small>
       <small v-if="key === 'straightFlush'">同花 10、J、Q、K、A 显示为皇家同花顺，共用此牌谱，并加冕一名受令士兵。</small>
       <button class="key-link outfit-link" @click="showWardrobe(key)">查看品质军装 ↗</button>

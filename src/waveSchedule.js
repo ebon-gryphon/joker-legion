@@ -1,5 +1,5 @@
 import { seedNumber, random, log, effect } from './gameState.js'
-import { isBackline, HOSTILE } from './tactics.js'
+import { isBackline, HOSTILE, DIFFICULTIES, EXTRA_BELL_DELAY } from './tactics.js'
 import { isBoss } from './bossRules.js'
 import { MAX_ENEMIES } from './campaignRules.js'
 import { addUnit } from './campArmy.js'
@@ -41,7 +41,6 @@ export function waveSchedule(seed, wave, difficulty = 'standard', mode='standard
   if (wave >= 3) {
     // Replace part of an existing group, preserving the advertised force size.
     schedule[1].type = 'bellkeeper'
-    if (difficulty === 'veteran') schedule[Math.floor(count * .35)].type = 'bellkeeper'
   }
   if (wave === 3) schedule.push({ at: 0, type: 'brute' })
   if (wave === 5) schedule.push({ at: 0, type: 'brute' }, { at: 0, type: 'brute' }, { at: 0, type: 'warlock' })
@@ -58,6 +57,18 @@ export function waveSchedule(seed, wave, difficulty = 'standard', mode='standard
   if(wave>=5) schedule[2].type='splitter'
   if(wave>=7) schedule[4].type='hunter'
   if(wave>=9) schedule[5].type='cantor'
+  const extra=DIFFICULTIES[difficulty]?.extraBell
+  if(extra && wave>=extra.fromWave){
+    // Keep mandatory specialists in their seats. Replace an ordinary escort.
+    const start=Math.floor(count*extra.slotRatio)
+    for(let offset=0;offset<count;offset++){
+      const slot=schedule[(start+offset)%count]
+      if(['raider','bat','archer','brute','warlock'].includes(slot.type)){
+        slot.type='bellkeeper'
+        break
+      }
+    }
+  }
   return schedule.sort((a,b) => Number(isBackline(a.type) || isBoss(a.type)) - Number(isBackline(b.type) || isBoss(b.type)))
 }
 
@@ -93,7 +104,9 @@ export function spawnEnemies(game) {
     const level = isBoss(spawn.type) ? 3 : game.wave >= 8 ? 3 : game.wave >= 4 ? 2 : 1
     const unit = addUnit(game, spawn.type, 'enemy', level)
     Object.assign(unit,spawnPosition(game.schedule,game.spawnIndex-1,game.wave))
-    if (unit.type === 'bellkeeper' && game.enemies.some(other => other !== unit && other.type === 'bellkeeper')) unit.bellTimer += 4
+    // Vue wraps units read back from the army. Compare IDs so the first bell
+    // never counts its own proxy as a second caster.
+    if (unit.type === 'bellkeeper' && game.enemies.some(other => other.id !== unit.id && other.type === 'bellkeeper')) unit.bellTimer += EXTRA_BELL_DELAY
     game.waveSpawned++
     if (isBoss(spawn.type)) {
       game.bossTimer = 5

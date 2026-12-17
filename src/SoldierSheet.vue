@@ -1,32 +1,35 @@
 <script setup>
 import { computed } from 'vue'
+import {activeBranch} from './orderBranches.js'
+import {CAPTAIN} from './captainOrders.js'
+import TalentList from './TalentList.vue'
 import KeyMark from './KeyMark.vue'
 import PixelSprite from './PixelSprite.vue'
 import { gradeOf } from './quality.js'
 import { jobOf } from './recruitment.js'
-import { championProgress, trainingProgress, LESSONS } from './training.js'
+import { championProgress, trainingProgress, LESSONS, activeLessons } from './training.js'
 import { FUSION_BY_ID } from './forge.js'
 import { getSpriteFrame } from './spriteAtlas.js'
 import { getCardDesign } from './cardCatalog.js'
-import { inheritedProfessionJobs } from './professionFusion.js'
+import { activeProfessionJobs, partnerJob } from './professionFusion.js'
 import { displayName, secondaryIdentity } from './soldierIdentity.js'
-import { JOBS } from './jobs.js'
 
-const props = defineProps({ unit:{type:Object,required:true}, champion:Object, advanced:{type:Boolean,default:true} })
-const emit = defineEmits(['champion','lock'])
+const props = defineProps({ game:Object,unit:{type:Object,required:true}, champion:Object, readonly:Boolean, advanced:{type:Boolean,default:true} })
+const emit = defineEmits(['champion','lock','forget'])
+const book=computed(()=>props.game && activeBranch(props.game,props.unit.pattern))
 const fusion = computed(()=>FUSION_BY_ID[props.unit.fusion])
 const profession = computed(()=>jobOf(props.unit))
 const quality = computed(()=>gradeOf(props.unit))
 const captain = computed(()=>props.unit.id === props.champion?.unitId)
 const title = computed(()=>displayName(props.unit))
-const inheritedJobs = computed(()=>inheritedProfessionJobs(props.unit).map(id=>JOBS[id]))
+const inheritedJobs = computed(()=>activeProfessionJobs(props.unit).slice(1).map(partnerJob))
 const inheritedSkills = computed(()=>(props.unit.fusionSkills || []).filter(id=>id!==props.unit.fusion).map(id=>FUSION_BY_ID[id]))
 const training = computed(()=>trainingProgress(props.unit.trainingXp))
 const number = value => Math.round(value*10)/10
 </script>
 
 <template>
-  <article class="soldier-sheet" :style="{'--soldier-ink':quality.color}" aria-label="士兵战前数值">
+  <article class="soldier-sheet" :style="{'--soldier-ink':quality.color}" aria-label="士兵详情">
     <header>
       <PixelSprite class="sheet-portrait" v-bind="getSpriteFrame(unit)"/>
       <div><small>{{ secondaryIdentity(unit) }} · {{ '★'.repeat(unit.level) }}</small>
@@ -43,16 +46,20 @@ const number = value => Math.round(value*10)/10
       <div><dt>移速</dt><dd>{{ number(unit.speed) }} / 秒</dd></div>
       <div v-if="unit.heal"><dt>治疗力</dt><dd>{{ number(unit.heal) }}</dd></div>
     </dl>
+    <p v-if="captain">{{ CAPTAIN.marchXp }} 经验可亲征，需 K 计分且主将受令。{{ CAPTAIN.valorXp }} 经验可用将威，每受一令增加一次机会，每第三次行动有目标时发动。本波已受令 {{ unit.commandHands || 0 }} 次。</p>
+    <p v-if="book">征兵牌谱 · {{ book.name }} Lv.{{ book.level }} · {{ book.description }}</p>
+    <TalentList v-if="unit.talents" :unit="unit" :editable="!readonly" @forget="(...args)=>emit('forget',...args)"/>
+    <p>状态 · {{ unit.hp<=0?'倒下':unit.shield>0?'护盾生效':unit.hp<unit.maxHp?'受伤':'完好' }}<template v-if="unit.locked"> · 已锁定</template></p>
     <p><b>{{ profession.skill }}</b>　{{ profession.text }}</p>
-    <p v-for="job in (advanced ? inheritedJobs : [])" :key="job.name"><b>融合 · {{ job.name }} · {{ job.skill }}</b>　{{ job.text }}</p>
+    <p v-for="job in (advanced ? inheritedJobs : [])" :key="job.name"><b>副职 · {{ job.name }} · {{ job.skill }}</b>　{{ job.text }} 射程、移速和行动间隔沿用主职。</p>
     <p v-if="fusion"><b>{{ fusion.skill }}</b>　{{ fusion.description }}</p>
     <p v-for="skill in (advanced ? inheritedSkills : [])" :key="skill.id"><b>传承战技 · {{ skill.skill }}</b>　{{ skill.description }}</p>
     <p v-if="fusion" class="sheet-source">由 {{ displayName(unit) }}<template v-if="unit.fusionPartner"> 与 {{ getCardDesign(unit.fusionPartner)?.name }}</template>融合</p>
     <p v-if="unit.grade >= 5"><b>{{ quality.name }}号令</b>　每波首次行动，为全军加上自身生命上限 {{ unit.grade === 5 ? 15 : 20 }}% 的护盾。</p>
-    <p v-for="type in (advanced ? unit.lessons : [])" :key="type"><b>传承 · {{ LESSONS[type].name }}</b>　{{ LESSONS[type].text }}</p>
+    <p v-for="type in (advanced ? activeLessons(unit) : [])" :key="type"><b>传承 · {{ LESSONS[type].name }}</b>　{{ LESSONS[type].text }}</p>
     <small v-if="advanced">每次参战归营 +1 经验，吞噬副手可传授经验和职业传承技。</small>
     <small v-if="unit.statBonus">征召加成 +{{ unit.statBonus }}% 已计入属性</small>
-    <footer v-if="advanced"><button class="key-ink" :disabled="captain" @click="emit('champion',unit.id)"><KeyMark name="allies"/>{{ captain ? championProgress(champion) : '立为主将' }}</button>
+    <footer v-if="advanced && !readonly"><button class="key-ink" data-champion :disabled="captain" @click="emit('champion',unit.id)"><KeyMark name="allies"/>{{ captain ? championProgress(champion) : '立为主将' }}</button>
       <button class="key-tab" :aria-pressed="unit.locked" @click="emit('lock',unit.id)">{{ unit.locked ? '已锁定 · 解锁' : '锁定此兵' }}</button></footer>
   </article>
 </template>

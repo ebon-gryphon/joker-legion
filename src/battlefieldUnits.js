@@ -3,12 +3,11 @@ import { getSpriteFrame, drawCardSprite } from './spriteAtlas.js'
 import { FUSION_BY_ID } from './forge.js'
 import { PERFORMANCES, bombardmentOf, performanceOf } from './performance.js'
 import { actionPose, walkingPose, restingPose, paintGesture } from './choreography.js'
+import { unitPaintSize, unitPaintX } from './fieldReadability.js'
 import { ENEMY_CATALOG } from './enemyCatalog.js'
 import { BELL_WINDUP } from './tactics.js'
 import { gradeOf } from './quality.js'
 import { isBoss } from './bossRules.js'
-import { HOSTILE } from './tactics.js'
-import { displayName } from './soldierIdentity.js'
 import { paintUnitPresentation } from './battlefieldPresentation.js'
 import { CROWN } from './battlefieldScenery.js'
 
@@ -22,7 +21,7 @@ function fallbackAlly(c, type, x, y, color) {
   else { line(c, x + 10, y - 34, x + 17, y - 22, '#d2ae7c'); line(c, x + 17, y - 22, x + 10, y - 12, '#d2ae7c') }
 }
 
-export function drawUnit(c, unit, sample, time, lag, yMap, enemyArt, cameraTop, inCamp, orderTarget, gameTime, reduced, mark, selectedUnit, targetSide, labels, presentation = null) {
+export function drawUnit(c, unit, sample, time, lag, yMap, enemyArt, cameraTop, inCamp, orderTarget, gameTime, reduced, mark, selectedUnit, targetSide, presentation = null) {
   const enemy = unit.side === 'enemy', boss = isBoss(unit.type), frame = getSpriteFrame(unit), faction = FUSION_BY_ID[unit.fusion]?.color || FACTION[frame.atlas] || unit.color || C.steel
   const walk = sample.walking, walkingFrame = Math.floor(time * 7 + hash(unit.id) * 8) % 4
   const flying = unit.type === 'bat'
@@ -48,18 +47,19 @@ export function drawUnit(c, unit, sample, time, lag, yMap, enemyArt, cameraTop, 
   const artworkUnit=presentation?.pending?{...unit,grade:0}:unit
   const hitAge = gameTime - unit.impactAt
   const hit = Number.isFinite(hitAge) && hitAge >= 0 && hitAge < .18
-  const recoil = hit && !reduced ? Math.sin(Math.PI*hitAge/.18)*(1-hitAge/.18)*(boss || unit.type==='brute' ? 3 : 6) : 0
-  const x = Math.round(sample.x + (enemy ? 1 : -1)*recoil)
-  const royal = ['A', 'J', 'Q', 'K'].includes(unit.rank), hostile = ENEMY_CATALOG[unit.type]
-  const mounted = !unit.fusion && ['cavalry','outrider'].includes(unit.jobId)
-  const height = hostile?.height ?? (unit.fusion || mounted ? 65 : 49 + Math.min(2, (unit.level || 1) - 1) * 3 + (unit.grade >= 4 ? 3 : 0))
-  const width = hostile?.width ?? (mounted ? 78 : unit.fusion ? 64 : 54)
-  const ground = yMap(sample.y)
-  const y = Math.round(boss ? Math.max(ground, cameraTop + height + 26) : ground)
+  const x = sample.paintX ?? Math.round(unitPaintX(unit,sample.x,gameTime,reduced))
+  const hostile = ENEMY_CATALOG[unit.type]
+  const {width,height} = sample.size || unitPaintSize(unit)
+  const y = sample.paintY ?? Math.round(boss ? Math.max(yMap(sample.y),cameraTop+height+26) : yMap(sample.y))
   rect(c, x - width * .3, y - 1, width * .6, 4, '#12131f'); rect(c, x - width * .4, y - 2, width * .8, 2, '#161420')
   if(enemy && hostile){
-    const rim='#b5a89b'
+    const rim=sample.statusLayer?'#e1a49a':'#b5a89b'
     rect(c,x-width*.26,y+1,width*.12,2,rim);rect(c,x+width*.14,y+1,width*.12,2,rim)
+  }
+  if(sample.statusLayer && !enemy){
+    const edge=Math.round(width*.28)
+    line(c,x-edge,y+1,x-edge+4,y+4,'#9ddae3')
+    line(c,x+edge,y+1,x+edge-4,y+4,'#9ddae3')
   }
   paintUnitPresentation(c,unit,presentation,x,y,width,height)
   if (unit.grade >= 5 && !presentation?.pending) {
@@ -67,14 +67,14 @@ export function drawUnit(c, unit, sample, time, lag, yMap, enemyArt, cameraTop, 
     cross(c,x+15,y-height+5,3,gradeOf(unit).color)
   }
   if (unit.fusion) diamond(c, x, y, 20, 6, faction)
-  const selectable = targetSide === unit.side || (inCamp && !enemy)
+  const selectable = sample.inspectable || targetSide === unit.side || (inCamp && !enemy)
   const bounds = selectable ? { id:unit.id, side:unit.side, left:x-width/2, right:x+width/2, top:y-height, bottom:y+3 } : null
   if (targetSide === unit.side) diamond(c,x,y,22,6,enemy ? '#f2a39a' : '#d6c2fc')
-  if (unit.echoUntil != null) {
+  if (unit.echoUntil != null || unit.mirrorUntil != null) {
     diamond(c,x,y,19,5,'#be92ea')
     cross(c,x+12,y-height*.8,3,'#ddc4ff')
   }
-  if (!enemy && (unit.type === orderTarget || unit.id === selectedUnit)) diamond(c, x, y + 1, 23, 7, '#ffe2a0')
+  if ((!enemy && unit.type === orderTarget) || unit.id === selectedUnit) diamond(c, x, y + 1, 23, 7, '#ffe2a0')
   if (sample.scouted) {
     const mast = x - width * .4
     line(c,mast,y-height-12,mast,y-height+5,'#efd3a1')
@@ -118,31 +118,34 @@ export function drawUnit(c, unit, sample, time, lag, yMap, enemyArt, cameraTop, 
     line(c,knotX,knotY+1,knotX-5,knotY+10,'#c29058')
   }
   if (pose) paintGesture(c,profile,pose,x,y,height,direction)
-  const ratio = Math.max(0, Math.min(1, (unit.hp + sample.pendingDamage) / Math.max(1, unit.maxHp || unit.hp || 1))), barWidth = boss ? 66 : enemy && unit.type === 'brute' ? 32 : 26
-  if (!sample.showName && !inCamp && ratio === 1 && !boss && unit.type !== 'bellkeeper' && !unit.command && !unit.crowned && !unit.fusion && !unit.standard) return bounds
-  const barY = Math.max(cameraTop + 6, y - height - (flying ? 15 : enemy ? 8 : 14))
-  rect(c, x - barWidth / 2 - 2, barY - 2, barWidth + 4, boss ? 9 : 7, '#0e0e19'); rect(c, x - barWidth / 2, barY, barWidth, boss ? 5 : 3, '#3f293b')
-  if (ratio > 0) rect(c, x - barWidth / 2, barY, Math.max(2, Math.floor(barWidth * ratio / 2) * 2), boss ? 5 : 3, enemy ? '#d4778c' : faction)
-  if (unit.type === 'bellkeeper' && unit.bellTimer <= BELL_WINDUP) {
-    rect(c, x - barWidth / 2, barY + 5, barWidth, 3, '#503c35')
-    const charged = Math.max(0, 1 - unit.bellTimer / BELL_WINDUP)
-    if (charged > 0) rect(c, x - barWidth / 2, barY + 5, barWidth * charged, 3, '#ffca7f')
-  }
-  c.textAlign = 'center'
-  if (!enemy) {
-    const label = presentation?.pending?'正在集结':displayName(unit)
-    if (unit.locked) {
+  const ratio = Math.max(0, Math.min(1, (unit.hp + sample.pendingDamage) / Math.max(1, unit.maxHp || unit.hp || 1)))
+  const barWidth = sample.compactBattle ? Math.round(width*.53) : enemy && unit.type === 'brute' ? 32 : 26
+  if (boss || (enemy && ratio===1 && unit.type!=='bellkeeper' && !unit.command && !unit.crowned && !unit.fusion && !unit.standard)) return bounds
+  function paintStatus() {
+    const barY = Math.max(cameraTop + 6, y - height - (flying ? 15 : enemy ? 8 : 14))
+    rect(c, x - barWidth / 2 - 2, barY - 2, barWidth + 4, 7, '#0e0e19'); rect(c, x - barWidth / 2, barY, barWidth, 3, '#3f293b')
+    if (ratio > 0) rect(c, x - barWidth / 2, barY, Math.max(2, Math.floor(barWidth * ratio / 2) * 2), 3, enemy ? '#d4778c' : '#cba86d')
+    if(sample.statusLayer && ratio<=.25){
+      // A bright end cap stays readable even when only one pixel of HP is left.
+      rect(c,x-barWidth/2-3,barY-2,3,7,'#fff0c2')
+    }
+    if (unit.type === 'bellkeeper' && unit.bellTimer <= BELL_WINDUP) {
+      rect(c, x - barWidth / 2, barY + 5, barWidth, 3, '#503c35')
+      const charged = Math.max(0, 1 - unit.bellTimer / BELL_WINDUP)
+      if (charged > 0) rect(c, x - barWidth / 2, barY + 5, barWidth * charged, 3, '#ffca7f')
+    }
+    if (!enemy && unit.locked) {
       const lockX=snap(x+barWidth/2+4)
       rect(c,lockX+1,barY-5,5,4,'#f3c977');rect(c,lockX+2,barY-4,3,3,'#322734')
       rect(c,lockX,barY-2,7,6,'#f5d38b');rect(c,lockX+3,barY,1,3,'#413140')
     }
-    labels.push({unit:unit.id,ordinary:!unit.command && !unit.crowned && !unit.standard && !unit.fusion && (unit.grade || 0)<4,text:label,x,y:barY-4,size:12,color:presentation?.pending?'#cfc3cb':unit.grade ? gradeOf(unit).color : (royal || unit.standard ? '#ffdc96' : '#f6f0e6')})
+    if (unit.fusion) {
+      for (let i = 0; i < 3; i++) rect(c, x - 8 + i * 6, barY + 5, 4, 2, i < unit.skillCharge ? faction : '#585064')
+    }
+    if (unit.crowned || unit.command || unit.standard) glyph(c, x - 7, snap(barY - 27), CROWN, unit.crowned || unit.standard ? '#ffdf91' : '#c6bedf', 2)
   }
-  if (unit.fusion) {
-    for (let i = 0; i < 3; i++) rect(c, x - 8 + i * 6, barY + 5, 4, 2, i < unit.skillCharge ? faction : '#585064')
-  }
-  if (unit.crowned || unit.command || unit.standard) glyph(c, x - 7, snap(barY - 27), CROWN, unit.crowned || unit.standard ? '#ffdf91' : '#c6bedf', 2)
-  else if (boss) labels.push({priority:'warning',text:HOSTILE[unit.type]?.name || '首领',x,y:barY-6,size:14,color:'#ffd4ce'})
+  if(sample.statusLayer)sample.statusLayer.push({priority:ratio<=.25?1:0,paint:paintStatus})
+  else paintStatus()
   return bounds
 
 }

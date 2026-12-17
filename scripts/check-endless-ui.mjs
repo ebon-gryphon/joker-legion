@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {readFile,writeFile} from 'node:fs/promises'
 import {checkLegacyBrowser} from './legacy-browser-checks.mjs'
 import {withBrowser} from './ui-browser.mjs'
+import {CAMP_AREA} from '../src/formation.js'
 const url=process.env.LEGION_TEST_URL || 'http://127.0.0.1:5199'
 const folder=new URL('../output/endless/',import.meta.url)
 const results=[]
@@ -16,8 +17,24 @@ await withBrowser(folder,async ({send,run,wait,click,button,lens,state,shot,erro
       const canvas=document.querySelector('.battle-canvas'),w=canvas.width,h=canvas.height
       const reference=document.createElement('canvas');reference.width=w;reference.height=h
       const c=reference.getContext('2d');c.imageSmoothingEnabled=false
-      const scale=Math.max(w/image.width,h/image.height),dw=image.width*scale,dh=image.height*scale
-      c.drawImage(image,Math.round((w-dw)*.14),Math.round((h-dh)*.48),dw,dh)
+      // Independently reproduce the desktop table camera. Compare both the
+      // raw source pass and the toned field with its real foreground.
+      const table=!!canvas.closest('.table-wing') && getComputedStyle(canvas.closest('.table-wing')).display==='flex'
+      const top=table?Math.round(image.height*.12):0,sh=image.height-top
+      const {width,height}=canvas.getBoundingClientRect()
+      const scale=Math.max(width/image.width,height/sh),dw=image.width*scale,dh=sh*scale
+      c.drawImage(image,0,top,image.width,sh,Math.round((width-dw)*(table ? .46 : .14)),Math.round((height-dh)*.48),dw,dh)
+      const sourcePixels=c.getImageData(0,0,w,h).data
+      if(table){c.fillStyle='rgba(26,24,30,.15)';c.fillRect(0,0,width,height)}
+      // In the compact window the translucent drop floor covers almost
+      // half the panorama. Include its projection, never mask those pixels.
+      if(table && ${name==='deployment'}){
+        const v=document.querySelector('.scene-shell').__vueParentComponent.setupState.renderer.deploymentGeometry()
+        const area=${JSON.stringify(CAMP_AREA)}
+        c.fillStyle='#b196530b'
+        c.fillRect(v.left+area.left*v.scale,v.top+(v.laneStart+(area.top-192)*v.laneScale)*v.scale,
+          (area.right-area.left)*v.scale,(area.bottom-area.top)*v.laneScale*v.scale)
+      }
       const display=canvas.getContext('2d'),drawImage=display.drawImage
       // Capture one real background pass before soldiers and aura overlays cover it.
       const painted=await new Promise((resolve,reject)=>{
@@ -36,7 +53,7 @@ await withBrowser(folder,async ({send,run,wait,click,button,lens,state,shot,erro
       for(let y=6;y<h;y+=17)for(let x=5;x<w;x+=17){
         const zone=Number(x>w/2)+2*Number(y>h/2),k=4*(y*w+x)
         samples[zone]++;backgroundSamples++
-        if([0,1,2].every(ch=>Math.abs(a[k+ch]-painted[k+ch])<=1))backgroundMatches++
+        if([0,1,2].every(ch=>Math.abs(sourcePixels[k+ch]-painted[k+ch])<=1))backgroundMatches++
         const matches=[0,1,2].every(ch=>Math.abs(a[k+ch]-b[k+ch])<=1)
         if(matches)hits[zone]++
         // The outer sky and near foreground remain visible even when the hostile formation fills a quadrant.
@@ -73,17 +90,17 @@ await withBrowser(folder,async ({send,run,wait,click,button,lens,state,shot,erro
   await send('Emulation.setDeviceMetricsOverride',{width:1366,height:900,deviceScaleFactor:1,mobile:false})
   await boot('scout')
   await click('.scene-close');await verifyBackground('deployment')
-  const picked=await run(`(()=>{const vm=document.querySelector('.scene-shell').__vueParentComponent.setupState,c=document.querySelector('.battle-canvas'),b=c.getBoundingClientRect(),r=vm.renderer.deploymentGeometry();return r.names.map(n=>vm.renderer.pickUnit(b.left+n.x,b.top+n.y-n.size/2,'ally')===n.id)})()`)
+  const picked=await run(`(()=>{const vm=document.querySelector('.scene-shell').__vueParentComponent.setupState,c=document.querySelector('.battle-canvas'),b=c.getBoundingClientRect(),r=vm.renderer.deploymentGeometry();return r.units.map(u=>vm.renderer.pickUnit(b.left+r.left+(u.left+u.right)/2*r.scale,b.top+r.top+(u.top+u.bottom)/2*r.scale,'ally')===u.id)})()`)
   assert.ok(picked.length && picked.every(Boolean))
   const drag=await run(`(()=>{
     const vm=document.querySelector('.scene-shell').__vueParentComponent.setupState
     const c=document.querySelector('.battle-canvas'),b=c.getBoundingClientRect(),r=vm.renderer.deploymentGeometry()
-    const from=r.names.find(n=>document.elementFromPoint(b.left+n.x,b.top+n.y-n.size/2)===c)
+    const from=r.units.map(u=>({id:u.id,x:r.left+(u.left+u.right)/2*r.scale,y:r.top+(u.top+u.bottom)/2*r.scale})).find(n=>document.elementFromPoint(b.left+n.x,b.top+n.y)===c)
     if(!from)return null
     for(const x of [390,145,290,70])for(const y of [320,255,195]){
       const tx=b.left+r.left+x*r.scale,ty=b.top+r.top+(r.laneStart+(y-192)*r.laneScale)*r.scale
       if(document.elementFromPoint(tx,ty)===c && !vm.renderer.pickUnit(tx,ty,'ally') && Math.hypot(tx-b.left-from.x,ty-b.top-from.y)>50)
-        return {id:from.id,sx:b.left+from.x,sy:b.top+from.y-from.size/2,tx,ty,x,y}
+        return {id:from.id,sx:b.left+from.x,sy:b.top+from.y,tx,ty,x,y}
     }
   })()`)
   assert.ok(drag,'unobstructed deployment destination')
@@ -92,7 +109,7 @@ await withBrowser(folder,async ({send,run,wait,click,button,lens,state,shot,erro
   await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:drag.tx,y:drag.ty,button:'left',clickCount:1})
   const spot=await state('g.allies.find(a=>a.id==='+JSON.stringify(drag.id)+').campSpot')
   assert.ok(spot && Math.hypot(spot.x-drag.x,spot.y-drag.y)<2,'real deployment drop')
-  results.push({case:'deployment-controls',names:picked.length,moved:drag.id,spot})
+  results.push({case:'deployment-controls',bodies:picked.length,moved:drag.id,spot})
 
   await click('[data-tool=brief]')
   await wait('document.querySelector(".brief-intel")?.innerText.includes("刺客追击")')
@@ -132,7 +149,7 @@ await withBrowser(folder,async ({send,run,wait,click,button,lens,state,shot,erro
     }
     if(name==='chant')await verifyBackground('combat')
     if(name==='split'){row.children=await state('g.enemies.filter(e=>e.parentId==='+JSON.stringify(event.actor)+').map(e=>e.id)');assert.deepEqual(row.children,event.children)}
-    if(name==='hunt')assert.ok((await run('document.body.innerText')).includes('刺客追击'))
+    if(name==='hunt')assert.ok(await run("!!document.querySelector('[aria-label=刺客追击目标] svg') && !!document.querySelector('[aria-label=刺客追击目标]').innerText.trim()"))
     if(name==='standard12'){assert.equal(row.phase,'won');assert.equal(await state('g.rewards.length+g.shop.length'),0)}
     if(name==='endless12'){assert.equal(row.phase,'shop');assert.equal(await state('g.rewards.length'),3)}
     await shot(name);results.push(row);console.log(row.case,row.phase,row.wave)

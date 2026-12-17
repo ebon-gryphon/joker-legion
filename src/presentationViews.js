@@ -16,7 +16,7 @@ export function recruitmentView(receipt,{revealed=true,qualityVisible=true,kind=
   const rows=stats?Object.entries(labels).filter(([key])=>Number.isFinite(stats[key]) && (key!=='heal' || stats[key]>0)).map(([stat,label])=>({
     stat,label,before:Number.isFinite(facts.before?.[stat])?facts.before[stat]:null,after:stats[stat]})):[]
   return {revealed:true,fusion,status,grade,quality,tone:QUALITIES[grade]?.color || '#b69b78',
-    headline:fusion?'融合升品':status==='fielded'?'新兵正式入阵':status==='reserve'?'已进入候补':status==='training'?'满编转为集训':'征募结果',
+    headline:fusion?'融合升品':status==='fielded'?'新兵正式入阵':status==='reserve'?'已进入候补':status==='fusion'?'新兵用于融合':status==='training'?'满编转为集训':'征募结果',
     name:facts.name || '身份未记录',profession:facts.profession || '',unitId:facts.unitId || null,
     suit:facts.identity?.suit || '',rank:facts.identity?.rank || '',level:facts.level,
     statBonus:Number.isFinite(facts.statBonus)?facts.statBonus:null,statBonusSource:facts.statBonusSource || '',

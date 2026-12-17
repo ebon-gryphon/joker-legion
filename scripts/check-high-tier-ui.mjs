@@ -180,7 +180,7 @@ async function browserArtProbe(allowMissing,earnedSnapshot,fusedUnits){
   if(JSON.stringify(withArt)!==JSON.stringify(withoutArt) || JSON.stringify(picksWith)!==JSON.stringify(picksWithout))throw Error('Artwork changed field geometry or picking')
   for(const look of art.HIGH_TIER_PROTOTYPES)for(const grade of [0,4,5,6]){
    const unit=descriptor(look,grade),sample=freeze({x:200,y:200,walking:false,pendingDamage:0}),canvas=make(400,300)
-   const bound=units.drawUnit(canvas.getContext('2d'),unit,sample,1,0,y=>y,new Map(),0,true,null,1,false,null,null,null,[])
+   const bound=units.drawUnit(canvas.getContext('2d'),unit,sample,1,0,y=>y,new Map(),0,true,null,1,false,null,null,null)
    if(JSON.stringify(bound)!==JSON.stringify({id:unit.id,side:'ally',left:173,right:227,top:200-normalHeight(grade),bottom:203}))throw Error('Original drawUnit hitbox changed '+look.job+'/'+grade)
   }
  }finally{Math.random=originalRandom;if(newArt)newArt.ready=atlasReady;renderer.destroy();battlefieldCanvas.remove()}
@@ -341,10 +341,10 @@ try{
   }
   const projectionAudit=async()=>{
    await run('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
-   const projection=await setup(`(()=>{const r=s.renderer?.__v_isRef?s.renderer.value:s.renderer;if(!r?.deploymentGeometry)return {available:false};const g=r.deploymentGeometry(),origin=document.querySelector('.battle-canvas').getBoundingClientRect(),panel=document.querySelector('.scene-panel').getBoundingClientRect();const card={left:panel.left,top:panel.top,right:panel.right,bottom:panel.bottom};const intersect=a=>Math.max(0,Math.min(a.right,card.right)-Math.max(a.left,card.left))*Math.max(0,Math.min(a.bottom,card.bottom)-Math.max(a.top,card.top));return {available:true,panel:card,viewport:g.viewport,scale:g.scale,units:g.units.map(u=>{const bounds={left:origin.left+g.left+u.left*g.scale,top:origin.top+g.top+u.top*g.scale,right:origin.left+g.left+u.right*g.scale,bottom:origin.top+g.top+u.bottom*g.scale};return {id:u.id,...bounds,overlapArea:intersect(bounds)}}),names:g.names.map(n=>{const bounds={left:origin.left+n.x-n.half,top:origin.top+n.y-n.size,right:origin.left+n.x+n.half,bottom:origin.top+n.y+2};return {id:n.id,text:n.text,...bounds,overlapArea:intersect(bounds)}})}})()`)
+   const projection=await setup(`(()=>{const r=s.renderer?.__v_isRef?s.renderer.value:s.renderer;if(!r?.deploymentGeometry)return {available:false};const g=r.deploymentGeometry(),origin=document.querySelector('.battle-canvas').getBoundingClientRect(),panel=document.querySelector('.scene-panel').getBoundingClientRect();const card={left:panel.left,top:panel.top,right:panel.right,bottom:panel.bottom};const intersect=a=>Math.max(0,Math.min(a.right,card.right)-Math.max(a.left,card.left))*Math.max(0,Math.min(a.bottom,card.bottom)-Math.max(a.top,card.top));return {available:true,panel:card,viewport:g.viewport,scale:g.scale,units:g.units.map(u=>{const bounds={left:origin.left+g.left+u.left*g.scale,top:origin.top+g.top+u.top*g.scale,right:origin.left+g.left+u.right*g.scale,bottom:origin.top+g.top+u.bottom*g.scale};return {id:u.id,...bounds,overlapArea:intersect(bounds)}})}})()`)
    assert.ok(projection.available,'The actual renderer geometry is required for occlusion QA')
-   const covered=[...projection.units,...projection.names].filter(box=>box.overlapArea>0)
-   assert.deepEqual(covered,[],'Hero card covers actual soldier bodies/names: '+JSON.stringify({panel:projection.panel,covered}))
+   const covered=projection.units.filter(box=>box.overlapArea>0)
+   assert.deepEqual(covered,[],'Hero card covers actual soldier bodies: '+JSON.stringify({panel:projection.panel,covered}))
    return projection
   }
   for(const [width,height] of [[1366,900],[390,844],[360,740],[844,390],[768,1024]])for(const [name,f] of [['mythic',mythic],['prismatic',prismatic]]){

@@ -1,16 +1,27 @@
 import assert from 'node:assert/strict'
 import {mkdir,writeFile} from 'node:fs/promises'
 import {runBuildStrategy,replayBuild,BUILD_ROUTES} from './verify-builds.mjs'
-import {restoreGame,snapshotGame,waveSchedule} from '../src/engine.js'
+import {restoreGame,snapshotGame,waveSchedule,tick} from '../src/engine.js'
 import {MAX_ENEMIES} from '../src/campaignRules.js'
 
 const output=new URL('../output/endless/',import.meta.url)
 await mkdir(output,{recursive:true})
 const results=[],fixtures=new Map()
+// Choose a real split that remains observable through a browser paint and a
+// pause click. In wave 5 the first pair dies just three simulation ticks later.
+function visibleSplit(game,event){
+  if(!event || event.children.length!==2)return false
+  const probe=restoreGame(snapshotGame(game))
+  assert(probe,'restore after split')
+  for(let i=0;i<3;i++)tick(probe,.25)
+  return event.children.every(id=>probe.enemies.some(u=>u.id===id && u.parentId===event.actor && u.hp>0))
+}
 const routes=[{...BUILD_ROUTES[0],mode:'standard'},...BUILD_ROUTES.map(base=>({...base,mode:'endless',stopWave:60})),
   {...BUILD_ROUTES[2],seed:8,mode:'endless',stopWave:60},
   ...[9,7].map(seed=>({...BUILD_ROUTES[1],mode:'endless',seed,difficulty:'veteran',stopWave:60})),
-  {...BUILD_ROUTES[2],seed:6,mode:'endless',stopWave:30,evidenceOnly:true}]
+  {...BUILD_ROUTES[2],seed:6,mode:'endless',stopWave:30,evidenceOnly:true},
+  // Also retain route B's seed 6 as an independent child crossing in wave 34.
+  {...BUILD_ROUTES[1],seed:6,mode:'endless',stopWave:34,evidenceOnly:true}]
 for(const config of routes){
   const route=runBuildStrategy(config,{fixtures:false})
   const events=route.waves.flatMap(w=>w.report.enemyEvents)
@@ -57,7 +68,8 @@ for(const config of routes){
     if(!wantsBell && !wantsTimeout && !wantsCombat && !wantsBonus && !wantsLoss && !(g.wave===12 && !fixtures.has(key)))return
     const save=(name,condition)=>{if(condition && prev?.phase==='battle' && !fixtures.has(name)) fixtures.set(name,prev)}
     const recent=g.combatLedger.enemyEvents.slice(prev?.combatLedger.enemyEvents.length)
-    for(const kind of ['guard','hunt','split','heal','bonus'])save(kind,recent.some(e=>e.kind===kind && (kind==='split'?e.amount===2:kind==='hunt'?g.allies.some(u=>u.id===e.target && u.type==='healer'):(e.amount??1)>0)))
+    if(!fixtures.has('split'))save('split',visibleSplit(g,recent.find(e=>e.kind==='split' && e.amount===2)))
+    for(const kind of ['guard','hunt','heal','bonus'])save(kind,recent.some(e=>e.kind===kind && (kind==='hunt'?g.allies.some(u=>u.id===e.target && u.type==='healer'):(e.amount??1)>0)))
     if(wantsBell)save('bell',g.lifeEvents.some(e=>e.kind==='bell-summon'))
     if(wantsTimeout)save('timeout',!!g.waveTimeout)
     save('chant',g.enemies.some(e=>e.chanting))

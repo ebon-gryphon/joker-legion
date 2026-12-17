@@ -47,7 +47,7 @@ export function clamp(value, low, high) { return Math.min(high, Math.max(low, va
 
 export function inCamp(game) { return game.phase === 'ready' }
 
-export function canSelectHand(game) { return inCamp(game) && game.handsLeft > 0 }
+export function canSelectHand(game) { return inCamp(game) && !game.pendingRecruit && game.handsLeft > 0 }
 
 export function distance(a, b) { return Math.hypot(a.x - b.x, (a.y - b.y) * 1.35) }
 

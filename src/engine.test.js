@@ -1,3 +1,5 @@
+import {trainingBonus,soldierValue} from './training.js'
+import {deployAndAssign} from './armyFixtures.js'
 import {MAX_ENEMIES} from './campaignRules.js'
 import { workshopPairs } from './forge.js'
 import { fixtureCompany } from './armyFixtures.js'
@@ -7,7 +9,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   DOCTRINES, FIELD_LIMIT, HANDS_PER_WAVE, JOKERS, WAVES, setOrderTarget, setFormation, trainOrder, SUITS, createGame, previewHand, selectCard,
-  discard, deploy, tick, buyJoker, sellJoker, rerollShop, nextWave,
+  discard, tick, buyJoker, sellJoker, rerollShop, nextWave,
   chooseReward, snapshotGame, restoreGame, beginBattle, promote, promotionPreview, commission, recommendHand, vanguard, forgeUnit,
 } from './engine.js'
 
@@ -40,7 +42,7 @@ function playRun(seed, doctrine = 'iron') {
           const ids = recommendHand(game)
           if (!ids) break
           game.selected = ids
-          assert.ok(deploy(game))
+          assert.ok(deployAndAssign(game))
           if (game.allies.length >= 3 && game.gold >= 5) {
             const pair = workshopPairs(game).profession.sort((a,b) =>
               (b.leader.atk+b.leader.heal) - (a.leader.atk+a.leader.heal))[0]
@@ -129,7 +131,7 @@ test('deploy is atomic, consumes exactly displayed energy, applies the preview t
   const preview = previewHand(game)
   const spentCards = new Set(game.selected)
   const energy = game.energy
-  assert.equal(deploy(game), true)
+  assert.equal(deployAndAssign(game), true)
   assert.equal(game.phase, 'ready')
   assert.equal(game.energy, energy - preview.cost)
   assert.equal(game.allies.length, before + preview.actualUnits)
@@ -145,7 +147,7 @@ test('deploy is atomic, consumes exactly displayed energy, applies the preview t
   assert.equal(game.handsLeft,2)
   game.selected = [game.hand[0].id] // A stale UI event cannot bypass the phase guard.
   const blocked = snapshotGame(game)
-  assert.equal(deploy(game), false)
+  assert.equal(deployAndAssign(game), false)
   assert.deepEqual(snapshotGame(game), blocked)
 
 })
@@ -165,10 +167,10 @@ test('the last open slot admits the sole recruit without training XP, and a full
   fixtureCards(game,[['J','♠'],['J','♣'],['J','♦'],['K','♥'],['K','♦']]);select(game,[0,1,2,3,4])
   const hand=previewHand(game)
   assert.equal(hand.actualUnits,1);assert.equal(hand.overflow,0);assert.equal(hand.trainingXp,0)
-  assert.ok(deploy(game));assert.equal(game.allies.length,FIELD_LIMIT)
+  assert.ok(deployAndAssign(game));assert.equal(game.allies.length,FIELD_LIMIT)
   assert.equal(game.allies.at(-1).trainingXp,hand.trainingXp)
   select(game,[0]);const next=previewHand(game), trainer=game.allies.find(u=>u.id===next.trainerId), before=trainer.trainingXp
-  assert.equal(next.actualUnits,0);assert.ok(next.trainingXp>0);assert.ok(deploy(game))
+  assert.equal(next.actualUnits,0);assert.ok(next.trainingXp>0);assert.ok(deployAndAssign(game))
   assert.equal(game.allies.length,FIELD_LIMIT);assert.ok(game.lastDeploy.trainingXp>=next.trainingXp);assert.equal(trainer.trainingXp,before+game.lastDeploy.trainingXp)
 })
 
@@ -201,7 +203,7 @@ test('waves have finite enemy schedules and idle play can lose by actual base le
   const game = createGame({ seed: 42, doctrine: 'scarlet' })
   game.baseHp = 1
   fixtureCards(game,[['2','♥']]); select(game,[0])
-  assert.equal(deploy(game), true)
+  assert.equal(deployAndAssign(game), true)
   assert.equal(beginBattle(game), true)
   for (let i = 0; i < 1200 && game.phase === 'battle'; i++) tick(game, 0.1)
   assert.equal(game.phase, 'lost')
@@ -210,7 +212,7 @@ test('waves have finite enemy schedules and idle play can lose by actual base le
   assert.ok(game.stats.kills < game.waveSpawned)
   const frozen = snapshotGame(game)
   assert.equal(tick(game, 1), false)
-  assert.equal(deploy(game), false)
+  assert.equal(deployAndAssign(game), false)
   assert.equal(discard(game), false)
   assert.deepEqual(snapshotGame(game), frozen)
 })
@@ -303,7 +305,7 @@ test('wave rewards, purchases, sell and reroll respect phases, funds and once-on
   assert.equal(rerollShop(game), false)
   assert.equal(chooseReward(game, 'power'), false)
   select(game, [0, 1, 2, 3])
-  deploy(game)
+  deployAndAssign(game)
   game.schedule = [{ at: 0, type: 'raider' }]; beginBattle(game)
   for (let i = 0; i < 900 && game.phase === 'battle'; i++) tick(game, 0.1)
   assert.equal(game.phase, 'shop')
@@ -357,7 +359,7 @@ test('sixth purchase stays on the shelf and cannot be purchased again after a sa
 test('boss telegraphs before applying area damage and a boss breach is never victory', () => {
   const game = createGame()
   fixtureCompany(game, 'knight')
-  select(game, [0, 1, 2, 3]); deploy(game)
+  select(game, [0, 1, 2, 3]); deployAndAssign(game)
   game.wave = 6
   game.schedule = [{ at: 0, type: 'boss' }]; beginBattle(game)
   advance(game, 0.1)
@@ -392,7 +394,7 @@ test('casualty, healing and explosion chains terminate and stay inside bounds', 
   const game = createGame()
   fixtureCompany(game, 'knight')
   game.jokers = ['blood-pact', 'last-laugh', 'heart-engine'].map(joker)
-  select(game, [0, 1]); deploy(game)
+  select(game, [0, 1]); deployAndAssign(game)
   game.schedule = [{ at: 0, type: 'raider' }, { at: 0, type: 'raider' }]; beginBattle(game)
   advance(game, 0.1)
   const victims = game.allies
@@ -410,7 +412,7 @@ test('casualty, healing and explosion chains terminate and stay inside bounds', 
 test('snapshot restoration retains RNG, combat and future draws without trusting stored rule text', () => {
   const game = createGame({ seed: 'replay-123', doctrine: 'arcane' })
   fixtureCompany(game, 'knight')
-  select(game, [0, 1, 2, 3]); deploy(game)
+  select(game, [0, 1, 2, 3]); deployAndAssign(game)
   beginBattle(game)
   advance(game, 7.17)
   const data = snapshotGame(game)
@@ -423,7 +425,7 @@ test('snapshot restoration retains RNG, combat and future draws without trusting
   assert.deepEqual(restored.allies, game.allies)
   for (let i = 0; i < 40; i++) { tick(game, 0.1); tick(restored, 0.1) }
   select(game, [0, 1]); select(restored, [0, 1])
-  assert.equal(deploy(game), deploy(restored))
+  assert.equal(deployAndAssign(game), deployAndAssign(restored))
   assert.deepEqual(snapshotGame(restored), snapshotGame(game))
   const modified = JSON.parse(saved)
   modified.jokers[0].description = 'forged description'
@@ -486,8 +488,10 @@ test('merging transfers the displayed stats and wounds exactly and preserves the
   leader.hp -= 10; donor.hp -= 5
   const future = promotionPreview(game, leader.id, donor.id)
   const previousId = leader.appearanceId
-  assert.equal(future.hp, leader.hp + Math.round(donor.hp * .8))
-  assert.equal(future.heal, leader.heal + Math.round(donor.heal * .8))
+  const growth=trainingBonus(soldierValue(donor),game.wave)
+  assert.equal(future.trainingXp,soldierValue(donor))
+  assert.equal(future.hp,leader.hp+Math.round(donor.hp*.8)+growth.hp)
+  assert.equal(future.heal,leader.heal+Math.round(donor.heal*.8)+growth.atk)
   assert.equal(promotionPreview(game, leader.id, knight.id), null)
   assert.equal(promote(game, leader.id, donor.id), true)
   for (const [key, value] of Object.entries(future)) assert.deepEqual(leader[key], value)
@@ -521,7 +525,7 @@ test('a royal straight flush crowns exactly one current recipient when the hand 
   select(game,[0,1,2,3,4]); const preview = previewHand(game)
   assert.equal(preview.name,'皇家同花顺'); assert.equal(preview.actualUnits,free);assert.equal(preview.reserve.length,1-free)
   const recipient=game.allies.find(u=>u.id===preview.crownId), before=recipient.atk
-  assert.equal(recipient.type,'ranger'); assert.ok(deploy(game))
+  assert.equal(recipient.type,'ranger'); assert.ok(deployAndAssign(game))
   assert.equal(game.allies.filter(u=>u.crowned).length,1)
   assert.equal(recipient.atk,Math.round((before+preview.bonus.force)*1.5))
   assert.equal(vanguard(game)[0].id,recipient.id)

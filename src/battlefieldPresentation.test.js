@@ -51,16 +51,16 @@ test('the single stronger salute is draw-only, excludes its real commander, mirr
  assert.equal(strength(1000),0)
 })
 
-test('saluting leaves every real unit pick box, ground anchor and name label identical',()=>{
+test('saluting leaves every real unit pick box, ground anchor identical without adding canvas text',()=>{
  for(const variant of [soldier('blade'),soldier('priest','healer'),soldier('archer','ranger'),soldier('fire','mage'),
   {...soldier('cavalry'),jobId:'cavalry',pattern:'straight'}, {...soldier('fused'),fusion:'paladin'}]){
   const unit=freeze(variant),sample=freeze({x:unit.x,y:unit.y,walking:false,pendingDamage:0}),before=JSON.stringify({unit,sample})
-  const base=canvas(),shown=canvas(),baseLabels=[],shownLabels=[]
+  const base=canvas(),shown=canvas()
   const args=[unit,sample,0,0,n=>n,new Map(),0,true,null,0,false,null,null,null]
   const state=sampleUnitPresentation(unit,{active:true,cheer:{grade:5,sourceUnitId:'commander',unitIds:[unit.id],elapsedMs:550}})
   assert.ok(state.pose.salute>0)
-  assert.deepEqual(drawUnit(shown.c,...args,shownLabels,state),drawUnit(base.c,...args,baseLabels))
-  assert.deepEqual(shownLabels,baseLabels)
+  assert.deepEqual(drawUnit(shown.c,...args,state),drawUnit(base.c,...args))
+  assert.ok(!shown.commands.some(([op])=>op==='fillText'))
   assert.equal(JSON.stringify({unit,sample}),before)
  }
 })
@@ -85,11 +85,11 @@ test('skip, reduced motion and disabled presentation clear pending silhouettes a
 
 test('pending artwork keeps original hit geometry and never mutates the accepted unit',()=>{
  const unit=freeze(soldier()),sample=freeze({x:unit.x,y:unit.y,walking:false,pendingDamage:0}),before=structuredClone(unit)
- const base=canvas(),masked=canvas(),labels=[],pendingLabels=[]
+ const base=canvas(),masked=canvas()
  const args=[unit,sample,0,0,n=>n,new Map(),0,true,null,0,false,null,null,null]
- const bounds=drawUnit(base.c,...args,labels)
- const pending=drawUnit(masked.c,...args,pendingLabels,{pending:true})
- assert.deepEqual(pending,bounds);assert.equal(pendingLabels.find(l=>l.unit===unit.id).text,'正在集结')
+ const bounds=drawUnit(base.c,...args)
+ const pending=drawUnit(masked.c,...args,{pending:true})
+ assert.deepEqual(pending,bounds);assert.ok(!masked.commands.some(([op])=>op==='fillText'))
  assert.deepEqual(unit,before)
 })
 

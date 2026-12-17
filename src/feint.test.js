@@ -1,9 +1,12 @@
+import {deployAndAssign} from './armyFixtures.js'
 import { fixtureCompany } from './armyFixtures.js'
 import test from 'node:test'
 import {claimAvailableReward} from './rewardFixtures.js'
 import assert from 'node:assert/strict'
-import { createGame, beginBattle, setOrderTarget, selectCard, deploy, setFeintFlag, scoutRead, FEINT, snapshotGame, restoreGame, tick, chooseReward, nextWave } from './engine.js'
+import { createGame, beginBattle, setOrderTarget, selectCard, setFeintFlag, scoutRead, FEINT, snapshotGame, restoreGame, tick, chooseReward, nextWave } from './engine.js'
 import { dailySeed, dailyRecordKey, betterDailyRun } from './daily.js'
+import { feintPreview } from './battlePlans.js'
+import { tacticsCheckpoint } from '../scripts/measure-tactics.mjs'
 
 function camp() {
   const game = createGame({ seed:'trial-flag' })
@@ -14,8 +17,76 @@ function camp() {
 function order(game,type) {
   setOrderTarget(game,type)
   selectCard(game,game.hand[0].id)
-  return deploy(game)
+  return deployAndAssign(game)
 }
+
+test('每面假旗单独推演，不借用已挂旗的疑心。同分按战团顺序，未确认的下一手不改主令',()=>{
+  const g=restoreGame(tacticsCheckpoint(2,'standard','focus',7,2))
+  assert.ok(setFeintFlag(g,'knight'))
+  assert.ok(setOrderTarget(g,'ranger'))
+  const before=snapshotGame(g)
+  const row=feintPreview(g,'ranger')
+  assert.deepEqual([row.scores.knight,row.scores.ranger,row.target,row.order],[6,6,'knight','knight'])
+  assert.deepEqual([row.canMislead,row.netAtReveal],[false,-2])
+  assert.equal(feintPreview(g,'healer').target,'knight')
+  assert.equal(feintPreview(g,'knight').scores.knight,10)
+  assert.equal(feintPreview(g,'mage').blocked,'absent')
+  assert.deepEqual(snapshotGame(g),before)
+})
+
+test('未下令仍可挂旗诱敌，但不能获利。缺金或只剩单一战团时收旗且不扣款',()=>{
+  const base=tacticsCheckpoint(2,'standard','focus',7,0)
+  const g=restoreGame(base)
+  const row=feintPreview(g,'knight')
+  assert.deepEqual([row.target,row.order,row.canMislead,row.netAtReveal],['knight',null,false,-2])
+  assert.ok(setFeintFlag(g,'knight'))
+  assert.ok(beginBattle(g))
+  assert.equal(feintPreview(g,'knight').blocked,'closed')
+  for(const reason of ['gold','alone','absent']){
+    const run=restoreGame(base)
+    assert.ok(setFeintFlag(run,'knight'))
+    if(reason==='gold')run.gold=FEINT.stake-1
+    else run.allies=run.allies.filter(u=>reason==='alone'?u.type==='knight':u.type!=='knight')
+    const gold=run.gold,plan=feintPreview(run,'knight')
+    assert.deepEqual([plan.blocked,plan.target,plan.netAtReveal],[reason,null,null])
+    assert.ok(beginBattle(run))
+    assert.equal(run.gold,gold)
+    assert.equal(run.feint,null)
+  }
+})
+
+test('种子 2 第七波末手改派后，铁卫旗结算与预览一致。提前清场无奖励，揭晓后读档不重发',()=>{
+  const base=tacticsCheckpoint(2,'standard','focus',7,2)
+  for(const role of ['knight','ranger']){
+    const g=restoreGame(base)
+    const success=role==='ranger'
+    assert.ok(setFeintFlag(g,'knight'))
+    for(const face of ['♦K','♥10','♦J','♣A','♣Q'])
+      assert.ok(selectCard(g,g.hand.find(c=>c.suit+c.rank===face).id))
+    assert.ok(setOrderTarget(g,role))
+    assert.ok(deployAndAssign(g))
+    const plan=feintPreview(g,'knight')
+    assert.deepEqual([plan.order,plan.target,plan.canMislead,plan.netAtReveal],[role,'knight',success,success?3:-2])
+    const gold=g.gold
+    assert.ok(beginBattle(g))
+    assert.equal(g.feint.target,plan.target)
+    assert.equal(g.gold,gold-2)
+    const early=restoreGame(snapshotGame(g))
+    early.enemies=[]
+    tick(early,.1)
+    assert.equal(early.feint.result,'missed')
+    while(g.phase==='battle' && g.waveTime<FEINT.reveal-.1)tick(g,1/30)
+    assert.equal(g.feint.result,'active')
+    assert.equal(g.gold,gold-2)
+    tick(g,.2)
+    assert.equal(g.feint.result,success?'fooled':'missed')
+    assert.equal(g.gold-gold,plan.netAtReveal)
+    const resumed=restoreGame(snapshotGame(g))
+    tick(resumed,.2)
+    assert.deepEqual(resumed.feint,g.feint)
+    assert.equal(resumed.gold,g.gold)
+  }
+})
 test('the enemy reads visible stars, a raised flag and the latest public order, and commits on departure',()=>{
   const g=camp()
   const start=g.gold

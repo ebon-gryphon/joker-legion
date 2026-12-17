@@ -50,14 +50,31 @@ test('seed 1 records the global sixth play as real full-army XP rather than an i
   assert.equal(run.result.wavesRecorded,12);assert.equal(replayBuild(run).phase,run.result.phase)
 })
 
-test('seed 3 reports full-health Red Echo as zero healing and Holy Grail as actual damage through a faithfully replayable run',()=>{
+test('seed 3 separates zero camp healing from real Red Echo combat heals and Holy Grail damage through a faithfully replayable run',()=>{
   const run=runBuildStrategy(BUILD_ROUTES[2])
   const red=run.milestones.firstRedEcho.actual
   assert.equal(red.triggered,true);assert.equal(red.effective,false)
   assert.equal(red.effects.healed,0);assert.equal(red.effects.lifeHealed,0)
   const events=run.waves.flatMap(wave=>wave.itemEvents).filter(event=>event.id==='heart-engine' || event.itemId==='heart-engine')
   assert.ok(events.some(event=>event.effects.damage>0))
-  assert.ok(run.result.heartEngineDamage>0);assert.equal(run.result.redEchoHealing,0)
+  assert.ok(run.result.heartEngineDamage>0)
+  assert.ok(red.effects.queued>0)
+  let combatHealing=0
+  for(const wave of run.waves){
+    const echoes=wave.itemEvents.filter(event=>event.id==='red-echo')
+    const camp=echoes.filter(e=>e.phase==='ready'), battle=echoes.filter(e=>e.phase==='battle')
+    assert.equal(camp.reduce((n,e)=>n+(e.effects.healed || 0),0),0)
+    for(const event of battle){
+      assert.ok(event.effects.healed>0 && event.targetIds.length===1)
+      const source=camp.find(e=>e.orderId===event.orderId)
+      assert.ok(source && battle.filter(e=>e.orderId===event.orderId).length<=source.effects.queued)
+    }
+    const actual=battle.reduce((n,e)=>n+e.effects.healed,0)
+    assert.equal(wave.redEchoHealing,actual)
+    combatHealing+=actual
+  }
+  assert.ok(combatHealing>0)
+  assert.equal(run.result.redEchoHealing,combatHealing)
   assert.ok(['won','lost'].includes(run.result.phase));assert.equal(replayBuild(run).phase,run.result.phase)
   assert.ok(run.fixtures.some(fixture=>fixture.id==='c-before-heart-conversion'))
 })

@@ -1,3 +1,10 @@
+import {activeBranch,migrateBranches,validIssuedValue} from './orderBranches.js'
+import {validCaptainReport} from './captainOrders.js'
+import {validWings,wingThreat,bellThreat,validBellFlank} from './wingRaid.js'
+import {validLure} from './lure.js'
+import {validLifeline} from './lifeline.js'
+import {restoreRescueLedger,previewRescue} from './bookRescue.js'
+import {validTalents,rollTalents} from './talents.js'
 import {waveInfo} from './endless.js'
 import { inCampArea } from './formation.js'
 import { addUnit, arrangeCamp } from './campArmy.js'
@@ -8,12 +15,12 @@ import { CARD_RANKS, getCardDesign } from './cardCatalog.js'
 import { recruitLook, recruitName, DETACHMENTS } from './recruitment.js'
 import {
   DOCTRINES, STEP, RANKS, SUITS, PRINTS_PER_WAVE, JOKER_BY_ID, ALLIED, MAX_ENEMIES, OLD_FIELD_LIMIT,
-  FIELD_LIMIT, WAVES, HANDS_PER_WAVE
+  FIELD_LIMIT, MIRROR_SECONDS, WAVES, HANDS_PER_WAVE, LANTERN_DELAY
 } from './campaignRules.js'
 import { deckFaces, slotOf, faceOf, emptyTacticsReport, log } from './gameState.js'
-import { REGIMENTS, ORDER_BOOK, MAX_ORDER_LEVEL } from './orders.js'
+import { REGIMENTS, ORDER_BOOK, MAX_ORDER_LEVEL, orderBonusFromScore, describeBonus } from './orders.js'
 import { shiftedRank, extraHandPrice } from './deck.js'
-import { HOSTILE, FORMATION_BY_ID, SILENT_BOUNTY, BELL_INTERVAL,DIFFICULTIES } from './tactics.js'
+import { HOSTILE, FORMATION_BY_ID, SILENT_BOUNTY, BELL_INTERVAL,DIFFICULTIES,validHuntFocus,validGuardLine } from './tactics.js'
 import { QUALITIES } from './quality.js'
 import { FUSION_BY_ID } from './forge.js'
 import { validFusionJobs } from './professionFusion.js'
@@ -24,13 +31,13 @@ import { createGame } from './campaign.js'
 import { makeSchedule, spawnEnemies, waveSchedule } from './waveSchedule.js'
 import { PERFORMANCES } from './performance.js'
 import { BOSS_SKILLS, isBoss } from './bossRules.js'
-import { validCombatStats, migrateCombatStats, discardInvalidScoreMetadata } from './combatStats.js'
+import { validLantern, validCombatStats, migrateCombatStats, discardInvalidScoreMetadata } from './combatStats.js'
 import { validOnboarding, migrateOnboarding } from './onboarding.js'
 import {ECONOMY_VERSION,ECONOMY_CONFIG} from './economy.js'
 import {isRewardOffer,createRewardShelf,createRewardOffer,migrateRewardOffer,WAVE_REWARDS} from './waveRewards.js'
 import {emptyWaveBonuses} from './rewardModifiers.js'
 import {LIFE_RULES,initialLifeMax,lifeMaxCap} from './playerLife.js'
-import {createBuildState,validBuildState,validBuildUnitStats,buildUnitPercent} from './buildPassives.js'
+import {scaleBuildOrder,createBuildState,validBuildState,validBuildUnitStats,buildUnitPercent} from './buildPassives.js'
 
 const RESERVED = new Set(['__proto__', 'constructor', 'prototype'])
 
@@ -49,12 +56,15 @@ export function restoreGame(snapshot) {
   // Never merge persisted data into live objects; whitelist and validate a full snapshot.
   try {
     const data = typeof snapshot === 'string' ? JSON.parse(snapshot) : JSON.parse(JSON.stringify(snapshot))
+    if(data?.talentVersion!=null && data.talentVersion!==1)return null
     if(!data || !validRunInheritance(data))return null
     if(data?.encounterVersion!=null && data.encounterVersion!==1)return null
     if(data?.endlessRevision!=null && ![1,2].includes(data.endlessRevision))return null
     if(data?.encounterVersion==null && data?.waveTimeout)data.waveTimeout.legacyDuration=data.waveTime
     if(data?.lifeVersion===undefined && !prepareLegacyLife(data))return null
     discardInvalidScoreMetadata(data)
+    restoreRescueLedger(data.combatLedger)
+    restoreRescueLedger(data.lastCombatReport)
     if (!validExpedition(data) || !validDeck(data) || !validHandAndTricks(data) ||
         !validArmies(data) || !validWave(data) || !validResources(data) || !validProgress(data) || !validRewardEconomy(data) || !validLifeBuild(data)) return null
     return migrateExpedition(data)
@@ -177,9 +187,32 @@ function validHandAndTricks(data) {
   return true
 }
 
+function validPendingPlan({preview:p,unit,cards}) {
+  if(!p || !unit || !Array.isArray(cards))return false
+  const trace=p.scoreTrace,build=p.buildPlan
+  if(!trace || !build || !build.suits || !Array.isArray(trace.items) || !Array.isArray(trace.steps) ||
+    !Array.isArray(trace.passives) || !Array.isArray(p.scoringIds) || !Array.isArray(p.recruits) ||
+    p.recruits.length || p.reserve?.length!==1 || !p.bonus || trace.finalScore!==p.score?.total ||
+    trace.quality?.rolled!==unit.grade || trace.hand?.key!==unit.pattern || !trace.order ||
+    trace.chipsBeforeMult*trace.mult+(trace.finalBonus?.amount || 0)!==trace.finalScore)return false
+  if(!Object.entries(p.bonus).every(([key,n])=>['force','shield','vitality','haste'].includes(key) && Number.isFinite(n) && n>=0 && n===trace.order.bonus?.[key]))return false
+  const ids=new Set(cards.map(c=>c.id))
+  return ids.size===cards.length && p.scoringIds.length>0 && p.scoringIds.every(id=>ids.has(id)) &&
+    ['light','diamondRefund','baseTrainingXp'].every(key=>Number.isSafeInteger(build[key])&&build[key]>=0) &&
+    Object.keys(SUITS).every(suit=>Number.isSafeInteger(build.suits[suit]) && build.suits[suit]>=0 && build.suits[suit]<=5)
+}
+
 function validArmies(data) {
   const reserves = data.reserves ?? []
   if (!Array.isArray(reserves) || !reserves.every(u => u?.grade >= 4 && !!QUALITIES[u.grade] && !u.locked && u.echoUntil == null)) return false
+  const pending=data.pendingRecruit
+  if(pending?.source==='enlist'){
+    if(data.phase!=='ready' || pending.unit?.grade!==0 || pending.unit?.pattern!=='twoPair' || pending.preview || !data.allies.some(u=>u.id===pending.trainerId))return false
+  }else if(pending && (!validPendingPlan(pending) || data.phase!=='ready' || !pending.unit || !pending.preview || !Array.isArray(pending.cards) || pending.cards.length<1 || pending.cards.length>5 ||
+    !Object.hasOwn(ORDER_BOOK,pending.preview.key) || !Object.hasOwn(REGIMENTS,pending.preview.target) || !pending.preview.buildPlan || !pending.preview.scoreTrace ||
+    pending.unit.pattern!==pending.preview.key || pending.preview.captainGrade!==pending.unit.grade || !pending.preview.reserve?.length ||
+    !Number.isFinite(pending.preview.score?.total) || !pending.cards.every(c=>RANKS.includes(c.rank)&&Object.hasOwn(SUITS,c.suit)) ||
+    pending.secondary!=null && !Object.hasOwn(REGIMENTS,pending.secondary)))return false
   const fallen = data.casualties ?? []
   if (!Array.isArray(fallen) || (fallen.length && data.phase !== 'battle') || fallen.some(u=>!u || u.echoUntil != null)) return false
   if (data.victorySeen !== undefined && typeof data.victorySeen !== 'boolean') return false
@@ -187,16 +220,23 @@ function validArmies(data) {
     const limit = field === 'enemies' ? MAX_ENEMIES : data.squadRules === undefined || data.handsLeft === undefined ? OLD_FIELD_LIMIT : Math.max(FIELD_LIMIT, data.legacyFieldSize || 0)
     if (!Array.isArray(data[field]) || data[field].length > limit) return false
     if (side === 'ally' && data.allies.filter(u=>u?.echoUntil == null).length + fallen.length > limit) return false
-    const units = side === 'ally' ? data.allies.concat(fallen, reserves) : data.enemies
+    const units = side === 'ally' ? data.allies.concat(fallen,reserves,pending?[pending.unit]:[]) : data.enemies
     if (!units.every(unit => unit && Object.hasOwn(definition, unit.type) && unit.side === side && ['x', 'y', 'hp', 'maxHp', 'atk', 'range', 'cooldown', 'level', 'speed', 'period'].every(key => Number.isFinite(unit[key])) && unit.hp > 0 && unit.hp <= unit.maxHp && unit.x >= 0 && unit.x <= 1100 && unit.y >= 150 && unit.y <= 350 && unit.level >= 1 && unit.level <= 3 && (data.mode==='endless'||unit.maxHp <= 100000) && unit.atk >= 0 && (data.mode==='endless'||unit.atk <= 20000) && unit.period > 0 && unit.speed >= 0)) return false
+    if (units.some(u=>u.mirrorUntil!==undefined && (side!=='ally' || !data.allies.includes(u)))) return false
+    if (units.some(u=>u.lanternPending!==undefined && (side!=='enemy' || u.lanternPending!==true ||
+      u.attacks!==0 || u.cooldown<LANTERN_DELAY || !data.tacticsReport?.lantern || u.summonedBy || u.parentId))) return false
     if (new Set(units.map(unit => unit.id)).size !== units.length) return false
     if (side === 'ally') for (const unit of units) {
+      if(unit.talentHit!==undefined && typeof unit.talentHit!=='boolean')return false
+      if((data.talentVersion || unit.talents!==undefined) && !validTalents(unit))return false
       const buildPercent=buildUnitPercent(data,unit)
       if(!validBuildUnitStats(unit) || unit.echoUntil==null && (buildPercent>0&&!unit.buildPassiveStats || unit.buildPassiveStats&&Math.abs(unit.buildPassiveStats.percent-buildPercent)>1e-9))return false
       if(unit.rewardModifiers && (!['attackPercent','healthPercent'].every(key=>Number.isFinite(unit.rewardModifiers[key]) && unit.rewardModifiers[key]>=0 && unit.rewardModifiers[key]<=10) || Object.keys(unit.rewardModifiers).length!==2))return false
       if (unit.waveBonus && (!Object.entries(unit.waveBonus).every(([k,v]) => ['maxHp','atk','heal','period'].includes(k) && Number.isFinite(v)) ||
           lastingStat(unit,'maxHp') < 1 || data.mode!=='endless' && (lastingStat(unit,'maxHp') > 100000 || lastingStat(unit,'atk') > 20000) || lastingStat(unit,'period') <= 0 || lastingStat(unit,'atk') < 0 || lastingStat(unit,'heal') < 0)) return false
       if (unit.royalWard !== undefined && typeof unit.royalWard !== 'boolean') return false
+      if (unit.commandHands!==undefined && !(Number.isSafeInteger(unit.commandHands) &&
+        unit.commandHands>0 && unit.commandHands<=data.stats.deploys)) return false
       if (unit.royalStars !== undefined && (!Number.isInteger(unit.royalStars) || unit.royalStars<0 || unit.royalStars>3)) return false
       if (unit.legendGuard !== undefined && (unit.legendGuard !== true || unit.grade!==4)) return false
       if (unit.pattern != null && (!Object.hasOwn(DETACHMENTS,unit.pattern) || DETACHMENTS[unit.pattern].members[0].type !== unit.type)) return false
@@ -279,11 +319,15 @@ function validWave(data) {
   if (data.waveReport !== undefined && !Object.keys(ALLIED).every(type =>
     ['damage', 'healed'].every(key => Number.isFinite(data.waveReport?.[type]?.[key]) && data.waveReport[type][key] >= 0))) return false
   if (data.allies.filter(unit => unit.lifeline).length > 1 || data.enemies.some(unit => unit.lifeline !== undefined)) return false
+  if (data.allies.filter(unit => unit.echoUntil !== undefined || unit.mirrorUntil !== undefined).length > 1) return false
   for (const unit of data.allies) {
     if (unit.lifeline !== undefined && (unit.lifeline !== true || !data.trickUsed || data.doctrine !== 'escape' ||
         !['battle','won','lost'].includes(data.phase))) return false
-    if (unit.echoUntil !== undefined && (!data.trickUsed || data.doctrine !== 'arcane' ||
-        !Number.isFinite(unit.echoUntil) || unit.echoUntil <= data.time || unit.echoUntil > data.time+6.001)) return false
+    if (unit.mirrorUntil !== undefined && (unit.echoUntil !== undefined || data.phase !== 'battle' ||
+        data.allies.length + (data.casualties?.length || 0) < FIELD_LIMIT)) return false
+    const until = unit.mirrorUntil !== undefined ? unit.mirrorUntil : unit.echoUntil
+    if (until !== undefined && (!data.trickUsed || data.doctrine !== 'arcane' ||
+        !Number.isFinite(until) || until <= data.time || until > data.time + MIRROR_SECONDS + .001)) return false
   }
   for (const unit of data.enemies) {
     if (unit.bossCasts !== undefined && (!isBoss(unit.type) || !Number.isSafeInteger(unit.bossCasts) || unit.bossCasts < 0)) return false
@@ -313,6 +357,39 @@ function validResources(data) {
   if (data.reserveUsed !== undefined && typeof data.reserveUsed !== 'boolean') return false
   if (data.difficulty !== undefined && !Object.hasOwn(DIFFICULTIES,data.difficulty)) return false
   if (data.formation !== undefined && !Object.hasOwn(FORMATION_BY_ID, data.formation)) return false
+  const focus = data.tacticsReport?.focus
+  const wings=data.tacticsReport?.wings
+  const bell=data.tacticsReport?.bellFlank
+  if (!validBellFlank(data) || (bell && (data.phase==='ready' || !bellThreat(data) || bell.score!==data.preparedScore ||
+    data.enemies.some(u=>bell.ids.includes(u.id) && (u.type!=='raider' || u.summonedBy!=='bellkeeper'))))) return false
+  const lure=data.tacticsReport?.lure
+  if(!validLure(lure,data.doctrine))return false
+  if(lure && (!data.trickUsed || data.phase==='ready' ||
+      data.enemies.some(e=>e.id===lure.unitId ? e.type!==lure.type : !!e.lure) ||
+      (data.phase==='battle' && !data.enemies.some(e=>e.id===lure.unitId) &&
+        !data.combatLedger?.creditedKills?.includes(lure.unitId) && !data.lifeEvents.some(e=>e.unitId===lure.unitId && e.kind==='loss'))))return false
+  const rope=data.tacticsReport?.lifeline
+  if(!validLifeline(data.tacticsReport,data.doctrine))return false
+  const lantern=data.tacticsReport?.lantern
+  if(!validLantern(lantern))return false
+  if(lantern && (data.phase==='ready' || lantern.delayed+data.enemies.filter(e=>e.lanternPending).length>lantern.eligible ||
+    (data.phase==='battle' && (lantern.seconds!==LANTERN_DELAY || !data.jokers.some(j=>j.id==='midnight-lantern')))))return false
+  if(rope){
+    if(!data.trickUsed || data.phase==='ready')return false
+    if(data.phase==='battle'){
+      const tied=data.allies.find(u=>u.lifeline)
+      if(rope.saved ? tied : tied?.id!==rope.unitId)return false
+      if(!data.allies.some(u=>u.id===rope.unitId) && !data.casualties?.some(u=>u.id===rope.unitId))return false
+    }
+  }
+  if (!validWings(data) || (wings && (data.phase==='ready' || !wingThreat(data.wave,data.schedule,data.difficulty) ||
+    data.enemies.some(u=>wings.includes(u.id) && u.type!=='bat')))) return false
+  if (!validCaptainReport(data.tacticsReport) || !validGuardLine(data.tacticsReport,data.formation) ||
+      (data.tacticsReport?.march && !data.royalMarch) ||
+      (data.tacticsReport?.valor && (data.phase==='ready' || data.tacticsReport.valor.orders>data.stats.deploys)) ||
+      (data.phase==='ready' && (data.tacticsReport?.guardLine!==undefined || focus?.intercept!==undefined))) return false
+  if (!validHuntFocus(focus,data.formation) || (focus && (!data.schedule.some(e=>e.type===focus.type) ||
+      (data.phase==='ready' && focus.strikes!==0)))) return false
   if (data.tacticsReport !== undefined && !Object.keys(emptyTacticsReport()).every(key =>
     Number.isFinite(data.tacticsReport?.[key]) && data.tacticsReport[key] >= 0)) return false
   if (data.tacticsReport && (!['tolls', 'interrupts', 'gateDamage'].every(key => Number.isSafeInteger(data.tacticsReport[key])) ||
@@ -346,6 +423,11 @@ function validProgress(data) {
     !Number.isInteger(data.champion.xp) || data.champion.xp < 0 || data.champion.xp > 999 ||
     !(data.champion.unitId === null || typeof data.champion.unitId === 'string'))) return false
   if (data.royalMarch !== undefined && typeof data.royalMarch !== 'boolean') return false
+  if (data.phase==='battle' && data.tacticsReport?.valor) {
+    const {unitId,orders}=data.tacticsReport.valor
+    const captain=data.allies.find(u=>u.id===unitId)
+    if (captain && (unitId!==data.champion?.unitId || orders!==(captain.commandHands || 0))) return false
+  }
   if (data.preparedScore !== undefined && (!Number.isSafeInteger(data.preparedScore) || data.preparedScore < 0)) return false
   if (data.bellReady !== undefined && typeof data.bellReady !== 'boolean') return false
   if (data.champion) {
@@ -389,6 +471,10 @@ function migrateExpedition(data) {
   for (const key of Object.keys(pristine)) if (Object.hasOwn(data, key)) pristine[key] = data[key]
   for (const key of ['bonusDiscard','runId','inheritance']) if (Object.hasOwn(data, key)) pristine[key] = data[key]
   // Completed six-wave records remain completed; active old expeditions continue to twelve.
+  // Keep the last successful ID for explaining a stale suggestion. Eligibility
+  // is checked against the live army and the new material on every placement.
+  if(typeof data.lastRecruitFusionLeaderId==='string' && data.lastRecruitFusionLeaderId.length<=128)
+    pristine.lastRecruitFusionLeaderId=data.lastRecruitFusionLeaderId
   pristine.campaignLength = data.phase === 'won' && data.wave === 6 ? 6 : WAVES.length
   if (pristine.champion) {
     const captain = data.allies.find(u=>u.id===pristine.champion.unitId)
@@ -412,7 +498,9 @@ function migrateExpedition(data) {
     const design = getCardDesign(unit)
     const definition = ALLIED[unit.type]
     const growth = unit.trainingXp > 0 && !unit.trainingGrowth ? {trainingGrowth:trainingBonus(unit.trainingXp, data.wave)} : {}
-    return { ...growth, heal: definition.heal || 0, grade:0, locked:false, jobId:unit.pattern ? DETACHMENTS[unit.pattern].job : design.jobId, trainingXp:0, cardSlot:faceOf(design), ...unit, suit: design.suit, rank: design.rank, appearanceId: design.id, name: unit.pattern ? recruitName(unit.pattern,unit.grade ?? 0) : design.name, className: definition.name, color: definition.color, icon: definition.icon }
+    const soldier={ ...growth, heal: definition.heal || 0, grade:0, locked:false, jobId:unit.pattern ? DETACHMENTS[unit.pattern].job : design.jobId, trainingXp:0, cardSlot:faceOf(design), ...unit, suit: design.suit, rank: design.rank, appearanceId: design.id, name: unit.pattern ? recruitName(unit.pattern,unit.grade ?? 0) : design.name, className: definition.name, color: definition.color, icon: definition.icon }
+    soldier.talents ??= rollTalents(pristine,soldier)
+    return soldier
   }
   pristine.allies = data.allies.map(restoreSoldier)
   pristine.reserves = pristine.reserves.map(restoreSoldier)
@@ -520,6 +608,30 @@ function migrateExpedition(data) {
       const admitted=pristine.waveTime>=waveInfo(pristine).duration ? ordered.filter(slot=>isBoss(slot.type)).slice(0,seats) : ordered.slice(0,seats)
       pristine.schedule=[...arrived,...admitted].map(slot=>({...slot,at:0}))
       spawnEnemies(pristine)
+    }
+  }
+  migrateBranches(pristine,data.handBranches)
+  const plan=pristine.pendingRecruit?.preview
+  if(plan && (plan.branch || plan.scoreTrace?.order?.branch)){
+    // The hand has already been paid for. Recover its frozen score and original
+    // order even if its optional branch metadata was damaged, without a new draw.
+    const active=activeBranch(pristine,plan.key), trace=plan.scoreTrace.order
+    const valid=active && plan.branch?.id===active.id && plan.branch.level===active.level &&
+      validIssuedValue(plan.key,active.id,active.level,plan.branch.value) && trace.branch?.id===active.id &&
+      trace.branch.value===plan.branch.value && trace.branch.level===active.level
+    const factor=plan.buildPlan.orderFactor || 1
+    plan.originalBonus=scaleBuildOrder(orderBonusFromScore(plan.key,plan.score.total,trace.crownMultiplier===1.25),factor)
+    if(valid && active.id==='rescue'){
+      const description=active.description+' '+previewRescue(pristine.combatLedger,active.value)
+      plan.branch.description=trace.branch.description=description
+    }else if(!valid){
+      plan.bonus=plan.originalBonus
+      delete plan.branch
+      delete plan.originalBonus
+      delete trace.branch
+      trace.bonus={...plan.bonus}
+      trace.label=plan.description=describeBonus(plan.bonus)
+      plan.power=Object.values(plan.bonus).reduce((sum,value)=>sum+value,0)
     }
   }
   return pristine

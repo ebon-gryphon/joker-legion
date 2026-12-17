@@ -1,0 +1,206 @@
+/* Shared by the workshop, the field's quick merge, and the full-company handoff. */
+.fusion-review,.new-recruit {
+  display:grid;min-width:0;align-content:start;gap:12px;color:var(--ui-text,#efe5d3);
+  font-size:14px;line-height:1.45;font-variant-numeric:tabular-nums
+}
+.new-recruit{padding:12px 16px;background:linear-gradient(118deg,#38282e,#25212b 70%);border:1px solid #80644f;border-top:3px solid #b99864}
+.new-recruit h3,.new-recruit p,.fusion-review p{margin:0}
+.fusion-review small,.new-recruit small{font-size:12px;color:#cfbfae}
+.fusion-review strong,.muster-targets>strong{font-family:var(--serif);font-size:16px}
+.muster-head,.muster-target{display:flex;gap:10px;align-items:center}
+.muster-head .pixel-sprite{flex:none;width:42px;height:48px}
+.muster-head .muster-strength{margin-left:auto;text-align:right}
+.muster-head small,.muster-target small,.skill-card small{display:block}
+.muster-head h3{font:700 22px/1.3 var(--serif)}
+.muster-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.muster-tabs>button{min-height:38px}
+.muster-tabs>button[aria-pressed=true],.muster-target[aria-pressed=true],.ascend-pickers button[aria-pressed=true]{outline:2px solid #d3ae74;outline-offset:-2px;background:#45353a}
+.fusion-intent b{color:#b0d8c1}
+.talent-choice,.muster-targets{display:grid;gap:7px}
+.talent-choice header{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.talent-cards{display:flex;flex-wrap:wrap;gap:5px}
+.talent-cards .skill-card,.talent-cards .muster-target{min-width:0;padding:6px 10px;text-align:left;border:1px solid #6f6059;background:#302934;color:#eee1cb;line-height:1.45;border-radius:1px}
+.muster-target em,.skill-card em{font:inherit;font-size:12px;color:#cfbd9d}
+.skill-card[aria-pressed=true]{box-shadow:inset 3px 0 #a7ceb9;border-color:#a7ceb9;background:#293a34}
+.skill-card.replace-card[aria-pressed=true]{box-shadow:inset 3px 0 #d59588;border-color:#d59588;background:#442e34}
+.fusion-review .talent-cards .skill-card:disabled{color:#c2b7b5;background:#2b262e;opacity:1;filter:grayscale(1)}
+.fusion-review .skill-card:disabled small{color:#ccc1bf}
+.muster-target .pixel-sprite{width:28px;height:34px;flex:none}
+.fusion-intent,.forget-prompt{display:flex;align-items:center;flex-wrap:wrap;gap:5px 10px;padding:6px 9px;border-left:2px solid #aa8a62;background:#332d33}
+.fusion-intent .ui-loss{color:#eaa49a}.fusion-intent button,.forget-prompt button{min-height:30px}
+.fusion-actions,.fusion-review .fusion-actions{display:flex;flex-flow:row wrap;align-items:center;justify-content:flex-end;gap:8px;padding:8px 0;margin:0;border-top:1px solid #645449}
+.fusion-actions>small{margin-right:auto}.fusion-actions button{min-height:36px;padding:5px 14px}
+.ascend-pickers{display:grid;gap:8px}.ascend-pickers>div{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.ascend-pickers button{padding:4px 8px}
+.squad-line>.soldier-sheet{margin-top:8px;border-top:1px solid #635249;padding-top:8px}
+.bench-receivers>button{margin:4px 4px 0 0}
+@media(min-width:1000px){
+  .scene-shell .scene-panel:has(.new-recruit){width:min(840px,calc(100% - 100px));height:auto;max-height:calc(100% - var(--hud-top) - var(--hud-bottom) - 95px)}
+  .scene-panel .desk-body:has(>.new-recruit){display:block;overflow-y:auto;padding:34px 16px 12px}
+  .modal.quick-promotion-confirm{width:min(680px,90vw);max-height:86dvh;overflow-y:auto;text-align:left}
+  .new-recruit .talent-list.compact{margin:0}
+}
+
+.forge-action-dock{flex:none}
+.talent-cards .skill-card[aria-pressed=true]{outline:2px solid #abcdb8;outline-offset:-2px}
+.talent-cards .replace-card[aria-pressed=true]{outline-color:#e3a69e}
+.forge-source:first-child>small{color:#e4cb9d}
+.forge-source:nth-of-type(2)>small{color:#e2aaa0}
+
+/* The same paper, inlay and type scale accompany a soldier from camp to the ledger. */
+.field-shell{
+  --corps-wood:#30252e;--corps-paper:#f5e7cf;--corps-muted:#d1c1b2;--corps-seam:#6a514c;
+  --corps-brass:#dbb67c;--corps-gain:#abd8bb;--corps-loss:#edaba2;--corps-focus:#ffe09e;
+  --corps-gap:12px;--corps-section:20px
+}
+.talent-badge{display:inline-flex;align-items:center;gap:6px;color:var(--corps-paper);white-space:normal}
+.talent-badge .key-mark{--stamp-size:22px;image-rendering:pixelated}
+.talent-level{color:var(--corps-brass);font-variant-numeric:tabular-nums;white-space:nowrap}
+.placement-main,.placement-options{display:grid;min-width:0;align-content:start;gap:var(--corps-gap)}
+.placement-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.placement-options{border-top:1px solid var(--corps-seam);padding-top:var(--corps-gap)}
+.muster-equation{display:grid;align-items:stretch;gap:4px;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr)}
+.portrait-entry{display:flex;align-items:center;gap:8px;padding:8px;min-width:0;border-top:2px solid #a78966}
+.portrait-entry[data-role="1"]{border-color:#a76f72}
+.portrait-entry[data-role="2"]{border-color:var(--corps-gain);background:linear-gradient(110deg,#40534466,transparent)}
+.portrait-entry .pixel-sprite{width:48px;height:60px;flex:none}
+.portrait-entry strong,.portrait-entry small,.portrait-entry span{display:block}
+.equation-sign{align-self:center;color:var(--corps-brass)}
+.outcome-deltas,.report-totals{margin:8px 0;display:flex;flex-wrap:wrap;align-items:start;gap:8px 20px}
+.outcome-deltas dt,.report-totals dt{color:var(--corps-muted)}
+.outcome-deltas dd,.report-totals dd{margin:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+.outcome-deltas dd span{color:#978b80}.outcome-deltas b{color:var(--corps-gain)}
+.inherit-hint{color:var(--corps-gain)}
+.talent-entry summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.talent-entry ul{margin:0;padding:0;list-style:none}
+.talent-entry li{display:grid;grid-template-columns:minmax(8em,1fr) auto auto auto;column-gap:12px;align-items:center;padding:6px 0}
+.talent-entry li strong,.talent-entry summary strong{margin-left:auto;font-variant-numeric:tabular-nums}
+@media(min-width:1000px){
+  #app .scene-shell .scene-panel:has(.new-recruit),
+  #app .scene-shell[data-desk=forge] .scene-panel:not(:has(.fusion-reveal)){
+    left:auto;right:var(--rim);top:50%;bottom:auto;transform:translateY(-50%);width:min(73%,1400px)
+  }
+  #app .scene-shell .scene-panel:has(.new-recruit){height:auto;max-height:calc(100% - 170px)}
+  #app .scene-shell .desk-body:has(>.new-recruit){padding:24px 24px 16px}
+  #app .field-shell .new-recruit{padding:8px 0 0;border:0;background:none}
+  #app .field-shell :is(.new-recruit,.forge-bench,.soldier-sheet,.talent-report,.quick-promotion-confirm){color:var(--corps-paper);font:14px/1.5 var(--ui-body,system-ui,sans-serif)}
+  #app .field-shell :is(.field-report,.new-recruit,.forge-modal,.quick-promotion-confirm,.soldier-sheet) :is(p,small,em,dt,th,td,summary,button,.talent b,.talent-level,.report-overview,.report-gate,.report-caveat,.system-report,.order-report,.merge-warning,.report-payoffs,.report-run-outcome,.forge-note){
+    font-size:14px;line-height:1.45
+  }
+  #app .field-shell :is(.soldier-sheet,.field-report,.forge-modal,.new-recruit,.quick-promotion-confirm) :is(.key-command,dd,.portrait-entry strong,.talent-badge>b,.talent-entry strong,.personal-report td,.forge-stats b),
+  #app .field-shell .forge-action-dock button{font-size:16px}
+  #app .field-shell :is(.new-recruit,.fusion-review,.soldier-sheet,.field-report,.forge-action-dock) :is(button,summary):focus-visible{outline:2px solid var(--corps-focus);outline-offset:2px}
+  #app .field-shell :is(.new-recruit,.fusion-review,.soldier-sheet,.field-report,.forge-action-dock) :is(button:enabled,summary):hover{filter:brightness(1.15)}
+  #app .field-shell :is(.new-recruit,.fusion-review,.soldier-sheet,.field-report,.forge-action-dock) :is(button:enabled,summary):active{translate:0 1px}
+  #app .field-shell :is(.new-recruit,.fusion-review) button:disabled{opacity:1;--letter:#c0b6b0;color:#c0b6b0;filter:grayscale(.95);cursor:not-allowed}
+  #app .field-shell .talent-choice .skill-card{border:0;border-left:3px solid #76635b;border-image:none;background:var(--corps-wood);box-shadow:none;padding:8px 12px;min-height:44px}
+  #app .field-shell .talent-choice .skill-card[aria-pressed=true]{background:#324138;border-color:var(--corps-gain);outline:1px solid var(--corps-gain)}
+  #app .field-shell .talent-choice .replace-card[aria-pressed=true]{background:#493039;border-color:var(--corps-loss);outline-color:var(--corps-loss)}
+  #app .field-shell .talent-choice .skill-card:disabled{background:#2e2a30;border-color:#665d62}
+  #app .field-shell .quick-actions{padding-top:12px;justify-content:flex-end}.quick-actions>span{margin-right:auto}.quick-actions small{display:block}
+  .placement-heading{padding-right:24px}.placement-heading strong,.placement-options h3{font:700 20px/1.35 var(--serif)}
+  #app .field-shell .muster-tabs button[aria-pressed=true]{outline:2px solid var(--corps-brass);outline-offset:-2px}
+  #app .field-shell .forge-outlook{padding:12px 0;border-block:1px solid var(--corps-seam)}
+  .talent-report{margin:12px 0;border-block:1px solid var(--corps-seam);padding:8px 0;color:var(--corps-paper)}
+  #app .field-shell .talent-report>summary{font:700 18px/1.45 var(--serif)}
+  .talent-report>summary span{font:14px var(--ui-body);color:var(--corps-muted);margin-left:8px}
+  .report-totals{justify-content:space-between;padding:4px 8px 8px}
+  .talent-entry{border-top:1px solid #55474d;padding:2px 0}
+  #app .field-shell .talent-entry summary{width:100%;text-align:left}
+  .talent-entry ul{margin-left:24px;color:var(--corps-muted)}
+  #app .field-shell .soldier-sheet .talent{display:grid;grid-template-columns:minmax(9em,auto) 1fr auto;gap:6px 12px;align-items:center;padding:6px 0;border-bottom:1px solid #54454b}
+  .soldier-sheet .forget-prompt{grid-column:1/-1}
+  #app .field-shell .soldier-sheet>header span{font-size:14px}
+  #app .field-shell .soldier-sheet>header{border-bottom:1px solid var(--corps-seam);padding-bottom:8px}
+  #app .field-shell .soldier-sheet .soldier-numbers{border:0;padding-block:8px}
+}
+@media(min-width:1600px){
+  #app .field-shell .new-recruit{grid-template-columns:minmax(0,1fr) minmax(210px,.29fr);gap:32px;padding:12px 16px}
+  .placement-options{border:0;border-left:1px solid var(--corps-seam);padding:0 0 0 20px}
+  .placement-options .muster-tabs{grid-template-columns:1fr}
+  .portrait-entry .pixel-sprite{width:64px;height:80px}
+  #app .scene-shell[data-desk=report] .scene-panel{width:min(70%,1320px)}
+  #app .scene-shell[data-desk=soldier] .scene-panel{width:min(48%,800px)}
+  #app .field-shell .field-report .report-totals{justify-content:flex-start;gap:var(--corps-section)}
+}
+@media(min-width:1000px){
+  #app .field-shell .forge-modal :is(.forge-tile span,.forge-source b,.forge-outcome b,.merge-warning strong){font-size:16px}
+  #app .field-shell .scene-panel:has(.wave-victory .field-report[open]){width:min(68%,1180px);left:auto;right:var(--rim);top:50%;transform:translateY(-50%)}
+  #app .field-shell .scene-panel .wave-victory:has(.field-report[open]){width:100%}
+}
+@media(min-width:1000px){
+  #app .field-shell :is(.scene-panel,.modal) .field-report :is(span,li,ul,caption,td,th,em,small,p,dt,details,summary,b,strong,time,h4){font-size:14px}
+  #app .field-shell .field-report :is(.personal-report th strong,.talent-entry li b){font-size:16px}
+  #app .field-shell .field-report .talent-report>summary{font-size:18px}
+  #app .field-shell .field-report .talent-entry summary{width:100%}
+}
+
+.victory-headline{display:contents}
+@media(min-width:1000px){
+  #app .field-shell .wave-victory>.field-report[open]{width:100%;text-align:left}
+}
+@media(min-width:1600px){
+  #app .field-shell .wave-victory:has(.field-report[open]){
+    display:grid;grid-template-columns:minmax(260px,.48fr) minmax(0,1fr);gap:20px 32px;align-items:start
+  }
+  .wave-victory:has(.field-report[open])>.victory-headline{display:grid;justify-items:center;gap:12px;grid-area:1/1;text-align:center}
+  .wave-victory:has(.field-report[open])>.field-report{grid-area:1/2/3/3}
+  .wave-victory:has(.field-report[open])>button{grid-area:2/1;align-self:start}
+  #app .field-shell .wave-victory:has(.field-report[open]) h2{font-size:clamp(48px,3.5vw,72px)}
+  #app .field-shell :is(.fusion-review,.new-recruit,.talent-report) :is(.key-command,dd,.portrait-entry strong){font-size:18px}
+}
+@media(min-width:1600px){
+  #app .forge-roster:has(>.forge-members){
+    display:grid;grid-template-columns:minmax(200px,.28fr) minmax(0,1fr);
+    grid-template-rows:auto 1fr;align-items:start;gap:8px var(--corps-section)
+  }
+  #app .forge-roster>.forge-members{display:grid;grid-template-columns:1fr;grid-column:1;align-content:start}
+  #app .forge-roster>.forge-members button{width:100%;justify-content:flex-start}
+  #app .forge-roster>.forge-service{grid-column:2;grid-row:1/3;margin:0;padding:12px 20px}
+  #app .forge-service .sheet-portrait{width:64px;height:76px}
+}
+
+/* Preserve the shared choice grid outside the compact dual-soldier workbench. */
+.talent-options,.forge-talent-viewport,.forge-talent-list { display:contents }
+@media (min-width:1000px) and (max-width:1599px) and (max-height:960px) {
+  .forge-modal:has(.forge-body--pair) .forge-header { padding-bottom:8px }
+  .forge-modal:has(.forge-body--pair) .forge-header > div {
+    display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 16px
+  }
+  .forge-modal:has(.forge-body--pair) .forge-header p { margin:0 }
+  .forge-modal:has(.forge-body--pair) .forge-modes { margin:8px 0 12px }
+  .desk-body[data-section=forge] .forge-body--pair .forge-bench-scroll {
+    display:flex;flex-direction:column;gap:4px;padding:10px 16px
+  }
+  .forge-body--pair .forge-bench-scroll > :not(.fusion-review) { flex:none }
+  .forge-body--pair .forge-subhead h3 { font-size:20px }
+  .forge-body--pair .forge-formula { margin:4px 0 }
+  .forge-body--pair :is(.forge-source,.forge-outcome) {
+    grid-template-columns:48px minmax(0,1fr);grid-template-rows:auto auto auto;
+    align-content:center;align-items:center;justify-items:start;gap:2px 4px;padding:6px;text-align:left
+  }
+  .forge-body--pair .forge-formula .pixel-sprite { grid-area:1/1/4/2;width:48px;height:64px }
+  .forge-body--pair .forge-formula :is(small,b,em) { grid-column:2 }
+  .forge-body--pair .fusion-review { flex:1 0 auto;min-height:0;gap:6px }
+  .forge-body--pair .fusion-review:has(.forge-talent-space) {
+    flex:1 0 200px;display:flex;flex-direction:column
+  }
+  .forge-body--pair .fusion-review:has(> .forge-rule[open]) { flex-basis:auto }
+  #app .field-shell .forge-body--pair .forge-outlook { padding:4px 0 }
+  .forge-body--pair .outcome-deltas { margin:0 }
+  .forge-body--pair .talent-choice { display:flex;flex:1;min-height:128px;flex-direction:column;gap:4px }
+  .forge-body--pair .forge-talent-space { display:flex;min-height:0;flex:1;flex-direction:column }
+  .forge-body--pair .forge-talent-viewport {
+    display:block;min-height:0;flex:1;overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:4px 12px
+  }
+  .forge-body--pair .forge-talent-list { display:grid;gap:8px;padding:2px }
+  .forge-body--pair .talent-cards { display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .forge-body--pair .forge-talent-viewport:has(+ .forge-talent-cue:not(.at-end)) {
+    mask-image:linear-gradient(to bottom,black calc(100% - 8px),transparent)
+  }
+  .forge-body--pair .forge-talent-cue {
+    flex:none;text-align:center;color:var(--corps-brass);pointer-events:none;
+    background:linear-gradient(transparent,#40323e);line-height:1.5
+  }
+  .forge-body--pair .forge-talent-cue.at-end { visibility:hidden }
+}

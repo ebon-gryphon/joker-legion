@@ -1,11 +1,21 @@
 import {protector,healingTargets,ENEMY_RULES} from './enemyBehavior.js'
 
-export function paintHostileSignals(ctx,game,yMap,labels,offsets) {
+import {paintHudMark} from './combatHud.js'
+
+export function paintHostileSignals(ctx,game,yMap,offsets) {
   if(game.phase!=='battle')return
   ctx.save()
   for(const unit of game.enemies){
     if(unit.hp<=0)continue
     const x=unit.x+(offsets.get(unit.id)?.x || 0),y=yMap(unit.y)+(offsets.get(unit.id)?.y || 0)
+    if(game.tacticsReport?.wings?.includes(unit.id)){
+      ctx.fillStyle='#301923'
+      ctx.fillRect(Math.round(x)-11,Math.round(y)+2,22,8)
+      ctx.fillStyle='#ffc494'
+      for(const dx of [-6,2])for(let i=0;i<3;i++){
+        ctx.fillRect(Math.round(x)+dx+i*2,Math.round(y)+5-i,3,2+i*2)
+      }
+    }
     if(unit.type==='banner'){
       ctx.beginPath()
       ctx.ellipse(unit.x,yMap(unit.y),ENEMY_RULES.aura,Math.abs(yMap(unit.y+ENEMY_RULES.aura)-yMap(unit.y)),0,0,2*Math.PI)
@@ -18,19 +28,11 @@ export function paintHostileSignals(ctx,game,yMap,labels,offsets) {
     let targets=[]
     if(unit.type==='hunter') targets=game.allies.filter(a=>a.id===unit.quarryId && a.hp>0)
     if(unit.chanting) targets=healingTargets(game,unit)
+    if(targets.length && unit.type==='hunter')paintHudMark(ctx,'lock',Math.round(x)-4,Math.round(y)-53-(offsets.get(unit.id)?.extraHeight || 0),'#efa0a5')
     ctx.strokeStyle=unit.chanting?'#a1f2c9':'#e5a2d3';ctx.setLineDash([3,4])
     for(const target of targets){
       ctx.beginPath();ctx.moveTo(x,y-22);ctx.lineTo(target.x+(offsets.get(target.id)?.x || 0),yMap(target.y)+(offsets.get(target.id)?.y || 0)-16);ctx.stroke()
     }
-  }
-  const events=game.combatLedger?.enemyEvents || []
-  for(let i=events.length-1;i>=0 && events[i].at>=game.waveTime-.65;i--){
-    const e=events[i]
-    if(e.kind!=='guard' || e.amount<=0)continue
-    const target=game.enemies.find(unit=>unit.id===e.target && unit.hp>0)
-    if(!target)continue
-    labels.push({text:'护旗挡下 '+Number(e.amount.toFixed(1)),x:target.x+(offsets.get(target.id)?.x || 0),y:yMap(target.y)+(offsets.get(target.id)?.y || 0)-64,size:10,color:'#a1e4d5'})
-    break
   }
   ctx.restore()
 }
@@ -38,10 +40,24 @@ export function paintHostileSignals(ctx,game,yMap,labels,offsets) {
 // Paint above the crowd. The four notches and the cross remain legible without motion or text.
 export function paintRites(ctx,game,yMap,offsets) {
   if(game.phase!=='battle')return
+  const events=game.combatLedger?.enemyEvents || []
+  // One recent shield per side. Only an actual reduction/absorption earns the mark.
+  const shown=new Set()
+  for(let i=events.length-1;i>=0 && events[i].at>=game.waveTime-.65 && shown.size<2;i--){
+    const e=events[i]
+    const guarded=e.kind==='guard' && e.amount>0,blocked=e.kind==='strike' && e.absorbed>0
+    if((!guarded && !blocked) || shown.has(e.kind))continue
+    const target=(guarded?game.enemies:game.allies).find(u=>u.id===e.target && u.hp>0)
+    if(!target)continue
+    const shift=offsets.get(target.id)
+    paintHudMark(ctx,'guard',Math.round(target.x+(shift?.x || 0))-5,Math.round(yMap(target.y)+(shift?.y || 0))-66-(shift?.extraHeight || 0),'#a1e4d5',2)
+    shown.add(e.kind)
+  }
   for(const unit of game.enemies){
     if(!unit.chanting || unit.hp<=0)continue
     const x=Math.round(unit.x+(offsets.get(unit.id)?.x || 0))-21
-    const y=Math.round(yMap(unit.y)+(offsets.get(unit.id)?.y || 0))-82
+    const shift=offsets.get(unit.id)
+    const y=Math.round(yMap(unit.y)+(shift?.y || 0))-82-(shift?.extraHeight || 0)
     ctx.fillStyle='#101b24';ctx.fillRect(x-1,y-1,44,9)
     ctx.fillStyle='#c9f5de';ctx.fillRect(x,y,42,7)
     ctx.fillStyle='#254a48';ctx.fillRect(x+1,y+1,40,5)

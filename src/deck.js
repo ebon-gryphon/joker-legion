@@ -65,6 +65,10 @@ export function playedFace(game, card) {
   return turn?.id === card.id ? { ...card, rank: shiftedRank(card.rank, turn.step) } : card
 }
 
+export function waveDiscards(game,bonus,extraLayers=0) {
+  return game.maxDiscards+(game.bonusDiscard || 0)+(bonus?.discards || 0)+copies(game,'supply-satchel')+extraLayers
+}
+
 export function extraHandPrice(game) {
   return 4 * (game.handsBought + 1) - (copies(game,'silver-pass') ? 2 : 0)
 }

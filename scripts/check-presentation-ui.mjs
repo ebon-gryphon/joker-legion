@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {assignRouteRecruit} from './assign-route-recruit.mjs'
 // Isolated Chrome. Run groups with LEGION_UI_SCENARIOS=journey|sizes|quality|boss.
 // LEGION_TEST_URL overrides dev5187; LEGION_QUEEN_FIXTURE can name a legally earned pulse fixture.
 // This script does not attach to the user's Chrome or root's CDP port.
@@ -124,7 +125,7 @@ try {
       for(const id of ids)await setup('s.chooseCard('+JSON.stringify(id)+')')
     }else if(entry.type==='target')await setup('s.target('+JSON.stringify(p.target)+')')
     else if(entry.type==='deploy'){
-      await setup('s.doDeploy()');after=await saved()
+      await setup('s.doDeploy()');await assignRouteRecruit(run,click);after=await saved()
       assert.equal(after.lastDeploy.key,p.expectedKey,'Actual UI hand key at '+entry.n)
       assert.equal(after.lastDeploy.score,p.expectedScore,'Actual UI score at '+entry.n)
       await wait("document.querySelector('.score-sequence')?.dataset.complete==='true'",160,25)
@@ -139,11 +140,12 @@ try {
     else if(entry.type==='reward'){
       if(await run("!!document.querySelector('.wave-victory>button')"))await click('.wave-victory>button')
       await wait('!!document.querySelector('+JSON.stringify('.reward-card[data-reward='+p.id+']')+')');await click('.reward-card[data-reward='+p.id+']')
+      if(p.branch){await click('[data-book-branch='+p.branch+']');await click('[data-confirm-reward-branch]')}
     }else if(entry.type==='buy'){
       assert.deepEqual(before.shop,p.offers,'Real seeded shop offers at '+entry.n)
       await setup('s.purchase('+JSON.stringify(JOKERS.find(item=>item.id===p.id))+')')
-    }else if(entry.type==='research')await setup('s.train('+JSON.stringify(p.key)+')')
-    else if(entry.type==='next-wave')await setup('s.advance()')
+    }else if(entry.type==='research')await setup('s.train('+JSON.stringify(p.key)+','+JSON.stringify(p.branch)+')')
+    else if(entry.type==='next-wave'){await setup('s.advance()');await assignRouteRecruit(run,click)}
     else if(entry.type==='battle-start'){
       const result=await battleUntilShop('journey-wave'+entry.wave)
       waves.push({wave:entry.wave,phase:result.phase,gate:result.baseHp,gold:result.gold,kills:result.stats.kills,report:result.lastCombatReport})

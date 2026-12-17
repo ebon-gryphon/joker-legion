@@ -1,11 +1,19 @@
+import {activeBranch,BOOK_BRANCHES} from './orderBranches.js'
+import {validCaptainReport} from './captainOrders.js'
+import {validBellFlank,validWings} from './wingRaid.js'
+import {validLure,lureOutcome,LURE_RESULTS} from './lure.js'
+import {validLifeline} from './lifeline.js'
+import {validBranchLedger} from './orderBranchCombat.js'
+import {expireRescue} from './bookRescue.js'
+import {TALENTS} from './talents.js'
 import {openingLines} from './legacyRun.js'
 import { getCardDesign } from './cardCatalog.js'
 import { JOBS } from './jobs.js'
 import { QUALITIES } from './quality.js'
-import { WAVES, JOKER_BY_ID, RANKS, SUITS } from './campaignRules.js'
+import { WAVES, JOKER_BY_ID, RANKS, SUITS, MAX_ENEMIES, ESCORT_ITEMS } from './campaignRules.js'
 import { ORDER_BOOK } from './orders.js'
 import { soldierIdentity } from './soldierIdentity.js'
-import { FORMATION_BY_ID } from './tactics.js'
+import { FORMATION_BY_ID,validHuntFocus,validGuardLine,shieldOrder } from './tactics.js'
 import { FUSION_BY_ID } from './forge.js'
 import {BUILD_PASSIVE_BY_ID,validBuildPassiveEvent} from './buildPassives.js'
 
@@ -15,7 +23,7 @@ const fallbackRunId = g => JSON.stringify([g.seed,g.doctrine,g.difficulty || 'st
 const identity = (g,runId) => JSON.stringify([runId,g.battleId,g.wave])
 const safe = n => Number.isFinite(n) && n >= 0 && n <= 1e12
 const text = s => typeof s === 'string' && s.length <= 500
-const TRACKED_ITEMS=['score-chalk','pair-ink','third-act','iron-banner','red-echo','heart-engine']
+const TRACKED_ITEMS=['score-chalk','pair-ink','third-act','iron-banner','red-echo','heart-engine','diamond-bank',...ESCORT_ITEMS]
 
 export function initializeCombatStats(game, {runId, partial = false} = {}) {
   const id = runId || game.combatLedger?.runId || fallbackRunId(game)
@@ -171,6 +179,8 @@ export function recordOrder(game, preview, secondary, resolution={}) {
   if (ledger.ended || ledger.orders.some(order=>order.id===game.lastDeploy.id)) return
   registerArmy(game)
   ledger.orders.push({id:game.lastDeploy.id,key:preview.key,name:preview.name,target:preview.target,
+    ...(shieldOrder({key:preview.key,target:preview.target,secondary}) &&
+      !game.allies.some(u=>u.type==='knight' && u.hp>0 && !u.dead && u.echoUntil==null) ? {emptyGuard:true}:{}),
     secondary:secondary || null,score:preview.score.total,cost:preview.cost,phase:game.phase,
     at:game.waveTime || 0,energyLeft:game.energy,
     ...(resolution.recruit?{recruitment:copy(resolution.recruit)}:{}),
@@ -201,6 +211,8 @@ function reportOf(game, ledger) {
       summoned:game.lifeEvents.filter(e=>e.kind==='bell-summon').length,
       brood:ledger.enemyEvents.filter(e=>e.kind==='split').reduce((sum,e)=>sum+e.amount,0)}
   }
+  const unplayed=Object.keys(BOOK_BRANCHES).filter(key=>!ledger.bookEvents?.some(r=>r.key===key)).map(key=>activeBranch(game,key)).filter(Boolean)
+  if(unplayed.length)current.unplayedBooks=unplayed.map(({name,level})=>({name,level}))
   current.energyLeft=game.energy
   current.gate.end=game.baseHp
   current.gate.netLoss=current.gate.start-current.gate.end
@@ -208,6 +220,7 @@ function reportOf(game, ledger) {
   current.gate.untracked=current.gate.end-(current.gate.start-current.gate.damage+current.gate.repaired)
   current.formation=game.formation
   current.tacticsReport=copy(game.tacticsReport)
+  if(current.tacticsReport.lure)current.lureResult=lureOutcome(game,ledger)
   current.fusionUses=copy(game.fusionUses)
   current.passiveEvents=copy(game.buildPassives?.events || [])
   current.lifeEvents=copy(game.lifeEvents || [])
@@ -228,6 +241,9 @@ function reportOf(game, ledger) {
     entry.count++;entry.cost+=order.cost;orders.set(key,entry)
   }
   current.majorOrders=[...orders.values()].sort((a,b)=>b.count-a.count).slice(0,5)
+  delete current.bookArrows
+  delete current.volleyCharges
+  delete current.snipeOrders
   delete current.pendingKills
   delete current.creditedKills
   return current
@@ -238,6 +254,7 @@ export function finishCombatStats(game,result) {
   if (ledger.ended) return game.lastCombatReport
   registerArmy(game)
   ledger.ended=true;ledger.result=result
+  expireRescue(ledger)
   game.lastCombatReport=reportOf(game,ledger)
   return game.lastCombatReport
 }
@@ -280,16 +297,30 @@ function validRow(row, system=false) {
 }
 
 function validRecruitment(value) {
-  return !!value && ['fielded','reserve','training','unresolved'].includes(value.status) && text(value.profession) &&
+  return !!value && ['fielded','reserve','training','fusion','unresolved'].includes(value.status) && text(value.profession) &&
     Number.isSafeInteger(value.grade) && value.grade>=0 && value.grade<=6 && Number.isSafeInteger(value.minimumGrade) && value.minimumGrade>=0 && value.minimumGrade<=value.grade &&
     Number.isSafeInteger(value.level) && value.level>=1 && value.level<=3 && text(value.appearanceId) &&
     [value.recruitId,value.recipientId].every(id=>id===null || text(id)) && text(value.recipientName) && safe(value.plannedXp) && safe(value.xpGain)
 }
 
+function validBannerTargets(value) {
+  const ids=value.queuedTargetIds
+  return value.id==='iron-banner' && Array.isArray(ids) && ids.length<=100 && ids.every(text) && new Set(ids).size===ids.length
+}
+
 function validItemActual(value) {
-  return value && TRACKED_ITEMS.includes(value.id) && typeof value.triggered==='boolean' && typeof value.effective==='boolean' &&
+  return value && (TRACKED_ITEMS.includes(value.id) || value.id==='crossfire') && typeof value.triggered==='boolean' && typeof value.effective==='boolean' &&
+    (value.linkedOrderId===undefined || (['blood-pact','last-laugh'].includes(value.id) && text(value.linkedOrderId) && value.linkedOrderId.length>0 && value.triggered)) &&
+    (value.queuedTargetIds===undefined || validBannerTargets(value)) &&
+    (value.targetIds===undefined || Array.isArray(value.targetIds) && value.targetIds.length<=100 && value.targetIds.every(text)) &&
     (value.quantity===undefined || Number.isSafeInteger(value.quantity) && value.quantity>=0) &&
     (!value.effective || value.triggered) && text(value.reason) && value.effects && !Array.isArray(value.effects) && Object.values(value.effects).every(safe)
+}
+
+export function validLantern(row) {
+  return row===undefined || (Number.isInteger(row?.eligible) && row.eligible>=0 && row.eligible<=MAX_ENEMIES &&
+    Number.isInteger(row.delayed) && row.delayed>=0 && row.delayed<=row.eligible &&
+    Number.isFinite(row.seconds) && row.seconds>0)
 }
 
 export function validOrderScoreTrace(value,full=false) {
@@ -310,7 +341,7 @@ export function validOrderScoreTrace(value,full=false) {
     (value.recruit.receiver===null || value.recruit.receiver && text(value.recruit.receiver.id) && text(value.recruit.receiver.name)) &&
     value.order && value.order.sourceScore===value.finalScore && value.order.bonus && Object.entries(value.order.bonus).every(([key,n])=>['force','shield','vitality','haste'].includes(key) && safe(n)) &&
     (value.passives===undefined || Array.isArray(value.passives)&&value.passives.length<=12&&new Set(value.passives.map(row=>row?.id)).size===value.passives.length&&value.passives.every(row=>row&&Object.hasOwn(BUILD_PASSIVE_BY_ID,row.id)&&text(row.label)&&text(row.reason)&&typeof row.eligible==='boolean'&&typeof row.applied==='boolean'&&(!row.actual||typeof row.actual.triggered==='boolean'&&typeof row.actual.effective==='boolean'&&text(row.actual.reason)&&row.actual.effects&&Object.values(row.actual.effects).every(safe)))) &&
-    Array.isArray(value.items) && value.items.length<=6 && new Set(value.items.map(item=>item?.id)).size===value.items.length && value.items.every(r=>r && TRACKED_ITEMS.includes(r.id) && safe(r.quantity) && (r.actual===null || validItemActual(r.actual) && r.actual.id===r.id)) &&
+    Array.isArray(value.items) && value.items.length<=TRACKED_ITEMS.length && new Set(value.items.map(item=>item?.id)).size===value.items.length && value.items.every(r=>r && TRACKED_ITEMS.includes(r.id) && safe(r.quantity) && (r.actual===null || validItemActual(r.actual) && r.actual.id===r.id)) &&
     (value.steps===undefined || Array.isArray(value.steps) && value.steps.length<=64 && value.steps.every(step=>step && text(step.kind) && text(step.id) && text(step.label))) &&
     (value.selectedCards===undefined || Array.isArray(value.selectedCards) && value.selectedCards.length<=5 && value.selectedCards.every(c=>card(c) && text(c.id) && typeof c.scoring==='boolean')) &&
     (!full || Array.isArray(value.selectedCards) && value.selectedCards.length>=1 && Array.isArray(value.steps) &&
@@ -325,6 +356,11 @@ export function validOrderScoreTrace(value,full=false) {
 
 export function discardInvalidScoreMetadata(container) {
   if(!container || typeof container!=='object') return container
+  // A bad promise cannot reset the wave ledger or other, spent charges.
+  for(const events of [container.itemEvents,container.combatLedger?.itemEvents,container.lastCombatReport?.itemEvents]) {
+    if(Array.isArray(events)) for(const event of events)
+      if(event?.queuedTargetIds!==undefined && !validBannerTargets(event)) delete event.queuedTargetIds
+  }
   for(const orders of [container.orders,container.combatLedger?.orders,container.lastCombatReport?.orders]) {
     if(Array.isArray(orders)) for(const order of orders) if(order?.scoreTrace!==undefined && !validOrderScoreTrace(order.scoreTrace)) delete order.scoreTrace
   }
@@ -354,6 +390,14 @@ function validEnemyEvent(e) {
 }
 
 export function validCombatRecord(value, ledger=false) {
+  if(value?.talentEvents!==undefined && (!Array.isArray(value.talentEvents) || !value.talentEvents.every(row=>
+    row && Object.hasOwn(TALENTS,row.id) && text(row.unitId) && text(row.name) && text(row.lastTarget) &&
+    Number.isSafeInteger(row.level) && row.level>=1 && row.level<=3 && Number.isSafeInteger(row.count) && row.count>0 &&
+    Number.isFinite(row.amount) && row.amount>0)))return false
+  if(!validLure(value?.tacticsReport?.lure,value?.doctrine))return false
+  if(value?.lureResult!==undefined && (!value.tacticsReport?.lure || typeof value.lureResult!=='string' ||
+    !Object.hasOwn(LURE_RESULTS,value.lureResult) || (value.lureResult==='active')===value.ended))return false
+  if(!validBranchLedger(value))return false
   if(value?.mode!==undefined && !['endless','standard'].includes(value.mode))return false
   if(value?.enemyEvents!==undefined && (!Array.isArray(value.enemyEvents) || !value.enemyEvents.every(validEnemyEvent)))return false
   if(value?.passiveEvents!==undefined&&(!Array.isArray(value.passiveEvents)||!value.passiveEvents.every(validBuildPassiveEvent)))return false
@@ -381,11 +425,16 @@ export function validCombatRecord(value, ledger=false) {
     new Set(value.systems.map(r=>r.id)).size!==value.systems.length ||
     !Array.isArray(value.orders) || value.orders.length>2048 || !value.orders.every(o=>o &&
       [o.id,o.key,o.name,o.target].every(text) && (o.secondary===null || text(o.secondary)) &&
+      (o.emptyGuard===undefined || (o.emptyGuard===true && shieldOrder(o))) &&
       ['ready','battle'].includes(o.phase) && ['score','cost','at','energyLeft'].every(k=>safe(o[k])) &&
       (o.recruitment===undefined || validRecruitment(o.recruitment)) &&
       (o.scoreTrace===undefined || validOrderScoreTrace(o.scoreTrace))) ||
     new Set(value.orders.map(o=>o.id)).size!==value.orders.length) return false
   if((value.formation!==undefined && !Object.hasOwn(FORMATION_BY_ID,value.formation)) ||
+    !validCaptainReport(value.tacticsReport) || !validWings(value) || !validBellFlank(value) ||
+    !validLifeline(value.tacticsReport,value.doctrine) || !validLantern(value.tacticsReport?.lantern) ||
+    (value.tacticsReport?.lifeline && !value.partial && !value.units.some(u=>u.participated && !u.echo && u.unitId===value.tacticsReport.lifeline.unitId)) ||
+    !validHuntFocus(value.tacticsReport?.focus,value.formation) || !validGuardLine(value.tacticsReport,value.formation) ||
     (value.tacticsReport!==undefined && (!value.tacticsReport || Array.isArray(value.tacticsReport) ||
       !['prevented','extraDamage','tolls','gateDamage','interrupts','bounty'].every(key=>safe(value.tacticsReport[key])))) ||
     (value.fusionUses!==undefined && (!value.fusionUses || Array.isArray(value.fusionUses) ||

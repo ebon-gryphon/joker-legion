@@ -27,6 +27,28 @@ const rankGroups=cards=>{
   return [...groups.values()]
 }
 
+// This strategy explicitly keeps legendary reserves and trains its selected veteran.
+function playRecruit(game,params,replaying=false) {
+  if(!E.deploy(game))return false
+  const pending=game.pendingRecruit
+  if(!pending)return true
+  const choice={action:pending.unit.grade===4?'reserve':'training',targetId:pending.preview.trainerId ?? null}
+  if(replaying && params.disposition)assert.deepEqual(choice,params.disposition)
+  params.disposition=choice
+  return E.resolveRecruit(game,pending.unit.id,choice.action,choice.targetId)
+}
+function advanceAndAssign(game,params,replaying=false) {
+  if(!E.nextWave(game))return false
+  const assignments=[]
+  while(game.pendingRecruit?.source==='enlist'){
+    const {unit,trainerId}=game.pendingRecruit
+    if(!E.resolveRecruit(game,unit.id,'training',trainerId))return false
+    assignments.push({id:unit.id,action:'training',targetId:trainerId})
+  }
+  if(replaying && params.enlistments)assert.deepEqual(assignments,params.enlistments)
+  if(assignments.length)params.enlistments=assignments
+  return true
+}
 export function runBuildStrategy(route,{fixtures=true,onStart,onBattleStart,onBattleEnd}={}) {
   const game=E.createGame({runId:route.runId,legacyLevels:route.legacyLevels,seed:route.seed,mode:route.mode,doctrine:route.doctrine,difficulty:route.difficulty || 'standard'})
   onStart?.(game)
@@ -41,7 +63,7 @@ export function runBuildStrategy(route,{fixtures=true,onStart,onBattleStart,onBa
   function act(type,params,perform) {
     const entry={n:log.actions.length+1,wave:game.wave,phase:game.phase,time:game.time,type,params:clone(params),before:budget(game)}
     const result=perform();assert.notEqual(result,false,route.id+' illegal '+type+' '+JSON.stringify(params))
-    entry.after=budget(game);log.actions.push(entry);return result
+    entry.params=clone(params);entry.after=budget(game);log.actions.push(entry);return result
   }
   function select(ids) {
     const cards=ids.map(id=>game.hand.find(card=>card.id===id));assert.ok(cards.every(Boolean))
@@ -61,7 +83,7 @@ export function runBuildStrategy(route,{fixtures=true,onStart,onBattleStart,onBa
     if(route.id==='a' && game.wave===2 && plan.key==='flushFive')capture('a-before-3520','合法第二波同花五条出牌前（旧fixture ID保留，分数以实际记录为准）',before)
     if(route.id==='a' && plan.waiting)capture('a-before-legendary-reserve','合法满编传说候补出牌前',before)
     const params={cards:selectedFaces(game),target:plan.target,expectedKey:plan.key,expectedScore:plan.score.total,label}
-    act('deploy',params,()=>E.deploy(game))
+    act('deploy',params,()=>playRecruit(game,params))
     const last=game.lastDeploy
     log.turns.push({afterAction:log.actions.length,wave:game.wave,ordinal:game.stats.deploys,cards:params.cards,target:plan.target,
       orderId:last.id,key:last.key,score:last.score,grade:last.captainGrade,scoreTrace:clone(last.scoreTrace),
@@ -145,7 +167,9 @@ export function runBuildStrategy(route,{fixtures=true,onStart,onBattleStart,onBa
     const offered=game.rewards.filter(item=>E.rewardAvailability(game,item.id).available)
     const reward=(offered.find(item=>game.baseHp<=3 && item.id==='repair') || offered.find(item=>item.effect?.kind==='buildPassive') || offered.find(item=>item.id==='supply') || offered[0])?.id
     assert.ok(reward,'A genuine random offer must be available')
-    act('reward',{id:reward,offers:game.rewards.map(item=>item.id)},()=>E.chooseReward(game,reward))
+    const routeBranch=key=>game.handLevels[key]===1?({high:'hold',pair:'rescue',three:'snipe'})[key]:undefined
+    const rewardBranch=routeBranch(offered.find(o=>o.id===reward)?.payload?.handKey)
+    act('reward',{id:reward,branch:rewardBranch,offers:game.rewards.map(item=>item.id)},()=>E.chooseReward(game,reward,rewardBranch))
     const wants=route.id==='a'?['score-chalk','pair-ink']:route.id==='c'?['red-echo','healer-brooch']:['iron-banner']
     const rounds=route.id==='c'?3:1
     for(let round=0;round<rounds;round++) {
@@ -160,8 +184,9 @@ export function runBuildStrategy(route,{fixtures=true,onStart,onBattleStart,onBa
     const key=route.id==='a'?(game.wave===1?'pair':game.discoveredHands.includes('flushFive')?'flushFive':'pair'):route.id==='c'?'pair':game.lastDeploy.key
     const printReserve=route.id==='a' && game.wave===1?14:0
     if(game.gold>=5+printReserve && game.handLevels[key]<3 && (!['five','flushHouse','flushFive'].includes(key) || game.discoveredHands.includes(key)))
-      act('research',{key},()=>E.trainOrder(game,key))
-    act('next-wave',{},()=>E.nextWave(game))
+      act('research',{key,branch:routeBranch(key)},()=>E.trainOrder(game,key,routeBranch(key)))
+    const advanceParams={}
+    act('next-wave',advanceParams,()=>advanceAndAssign(game,advanceParams))
   }
   for(let guard=0;guard<(route.stopWave || 100)+2 && !['won','retired','lost'].includes(game.phase);guard++) {
     if(game.phase==='ready')camp()
@@ -217,18 +242,18 @@ export function replayBuild(log,{onAction,onTick}={}) {
       for(const target of p.targets)assert.equal(face(game.hand.find(card=>card.id===target.id)),target.face)
       result=E.printCards(game,p.source.id,p.targets.map(card=>card.id))
     } else if(entry.type==='deploy') {
-      assert.equal(E.previewHand(game).score.total,p.expectedScore);assert.equal(E.previewHand(game).key,p.expectedKey);result=E.deploy(game)
+      assert.equal(E.previewHand(game).score.total,p.expectedScore);assert.equal(E.previewHand(game).key,p.expectedKey);result=playRecruit(game,p,true)
     } else if(entry.type==='forge')result=E.forgeUnit(game,p.leaderId,p.donorId,p.kind)
     else if(entry.type==='formation')result=E.setFormation(game,p.id)
     else if(entry.type==='battle-start')result=E.beginBattle(game)
     else if(entry.type==='trick')result=E.useTrick(game,p.targetId,p.step)
-    else if(entry.type==='reward'){if(p.offers)assert.deepEqual(game.rewards.map(item=>item.id),p.offers);result=E.chooseReward(game,p.id)}
+    else if(entry.type==='reward'){if(p.offers)assert.deepEqual(game.rewards.map(item=>item.id),p.offers);result=E.chooseReward(game,p.id,p.branch)}
     else if(entry.type==='buy'){assert.deepEqual(game.shop,p.offers);result=E.buyJoker(game,p.id)}
     else if(entry.type==='sell')result=E.sellJoker(game,p.id)
     else if(entry.type==='reroll'){assert.deepEqual(game.shop,p.offersBefore);result=E.rerollShop(game)}
-    else if(entry.type==='research')result=E.trainOrder(game,p.key)
+    else if(entry.type==='research')result=E.trainOrder(game,p.key,p.branch)
     else if(entry.type==='retire')result=E.retireEndless(game)
-    else if(entry.type==='next-wave')result=E.nextWave(game)
+    else if(entry.type==='next-wave')result=advanceAndAssign(game,p,true)
     else if(entry.type==='tick'){for(let i=0;i<p.count;i++){E.tick(game,p.dt);onTick?.(game)}result=true}
     else throw Error('Unknown action '+entry.type)
     assert.notEqual(result,false,'Replay rejected action '+entry.n+' '+entry.type)

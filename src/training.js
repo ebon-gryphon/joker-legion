@@ -1,8 +1,10 @@
+import {MUSTER_GROWTH} from './campaignRules.js'
+import {activeProfessionJobs,usesHealingPower} from './professionFusion.js'
 import {developmentWave} from './endless.js'
-import { lastingStat } from './standingArmy.js'
+import { CAPTAIN } from './captainOrders.js'
 import { log } from './gameState.js'
 import { gradeOf } from './quality.js'
-import {withBuildStatMutation} from './buildPassives.js'
+import {withBuildStatMutation,previewBuildUnitStats} from './buildPassives.js'
 export const VETERAN_MARKS = [0, 3, 8, 15, 25, 40, 60]
 export const veteranLevel = xp => VETERAN_MARKS.filter(mark => (xp || 0) >= mark).length
 export function trainingProgress(xp = 0) {
@@ -32,6 +34,12 @@ export const LESSONS = {
   ward:{name:'护佑祷言', text:'每三次行动，给生命比例最低的友军增加 6 加自身攻击 10% 的护盾。'},
   sovereign:{name:'王剑', power:.60, execute:true, text:'每三次行动，斩击附近生命低于一半的一名敌人，造成 60% 攻击伤害。'},
 }
+export function activeLessons(unit) {
+  if (!unit.lessons?.length) return []
+  const active=activeProfessionJobs(unit)
+  return unit.lessons.filter(id=>!active.includes(id))
+}
+
 export function inheritLessons(target, donor) {
   const lessons = new Set([...(target.lessons || []), ...(donor.lessons || [])])
   if ((target.jobId || target.type) !== (donor.jobId || donor.type)) {
@@ -50,26 +58,55 @@ export function earnedTraining(unit, wave) {
   return unit.trainingGrowth ?? trainingBonus(unit.trainingXp || 0, wave)
 }
 
-export function grantExperience(game, unit, amount, announce = true) {
-  if (!amount || !unit) return
-  return withBuildStatMutation(game,unit,()=>grantExperienceBase(game,unit,amount,announce))
-}
-function grantExperienceBase(game, unit, amount, announce) {
+// Camp training grants extra growth, not extra XP or veteran ranks. Store the
+// whole delta as training so a future merger cannot inherit those stats twice.
+function experienceGain(game,unit,amount,factor) {
   const xp = unit.trainingXp || 0
   const next = Math.min(999, xp + amount)
   const wave=developmentWave(game)
   const before = trainingBonus(xp, wave), after = trainingBonus(next, wave)
-  const earned = earnedTraining(unit, game.wave)
-  unit.trainingGrowth = { hp: earned.hp + after.hp - before.hp, atk: earned.atk + after.atk - before.atk }
-  unit.hp += after.hp - before.hp
-  unit.maxHp += after.hp - before.hp
-  unit.atk += after.atk - before.atk
-  if (unit.type === 'healer' || unit.fusionJobs?.some(id=>['priest','medic','bell','thorn','ward'].includes(id))) unit.heal += after.atk - before.atk
-  unit.trainingXp = next
-  if (announce && veteranLevel(next) > veteranLevel(xp)) {
-    log(game, unit.name + '升至历练 ' + veteranLevel(next) + ' 级 · 生命 +' + (after.hp-before.hp) + '，攻击 +' + (after.atk-before.atk), 'good')
-  }
-  if (unit.id === game.champion?.unitId) game.champion.xp = next
+  const hp = (after.hp-before.hp)*factor, atk = (after.atk-before.atk)*factor
+  const heals = usesHealingPower(unit)
+  return {xp,next,hp,atk,heal:heals?atk:0}
+}
+
+// Only a full-roster hand has a recipient. Reward recruits and workshop
+// transactions never use the previous hand's target or a later UI selection.
+export function orderGrowth(game,unit,plan=game.pendingRecruit?.preview,secondary=game.pendingRecruit ? game.pendingRecruit.secondary : plan?.secondary) {
+  const scoped=game.difficulty==='veteran' && game.wave>=MUSTER_GROWTH.veteranFrom && !!plan?.target
+  const receives=unit.type===plan?.target || unit.type===secondary
+  const reduced=scoped && !receives
+  return {scoped,receives,
+    factor:reduced?MUSTER_GROWTH.offOrderFactor:MUSTER_GROWTH.trainingFactor,
+    share:reduced?MUSTER_GROWTH.offOrderShare:MUSTER_GROWTH.promoteShare}
+}
+
+export function trainingPreview(game,unit,amount,plan) {
+  const gain=experienceGain(game,unit,amount,orderGrowth(game,unit,plan).factor)
+  const stats=previewBuildUnitStats(game,{...unit,atk:unit.atk+gain.atk,heal:(unit.heal || 0)+gain.heal})
+  return {xp:gain.next-gain.xp,hp:gain.hp,atk:stats.atk-unit.atk,heal:stats.heal-(unit.heal || 0)}
+}
+
+export function grantTraining(game,unit,amount,plan,secondary) {
+  grantExperience(game,unit,amount,true,orderGrowth(game,unit,plan,secondary).factor)
+}
+
+export function grantExperience(game, unit, amount, announce = true, factor = 1) {
+  if (!amount || !unit) return
+  return withBuildStatMutation(game,unit,()=>{
+    const {xp,next,hp,atk,heal}=experienceGain(game,unit,amount,factor)
+    const earned = earnedTraining(unit, game.wave)
+    unit.trainingGrowth = { hp: earned.hp + hp, atk: earned.atk + atk }
+    unit.hp += hp
+    unit.maxHp += hp
+    unit.atk += atk
+    if (heal) unit.heal += heal
+    unit.trainingXp = next
+    if (announce && veteranLevel(next) > veteranLevel(xp)) {
+      log(game, unit.name + '升至历练 ' + veteranLevel(next) + ' 级 · 生命 +' + hp + '，攻击 +' + atk, 'good')
+    }
+    if (unit.id === game.champion?.unitId) game.champion.xp = next
+  })
 }
 
 export const marksForStar = level => [0, 0, 2, 5][level]
@@ -87,15 +124,12 @@ export function advanceChampion(game, unit) {
   captain.marks = Math.min(5,captain.marks + 1)
   const level = captain.marks >= 5 ? 3 : captain.marks >= 2 ? 2 : 1
   if (level <= captain.level) return
-  return withBuildStatMutation(game,unit,()=>advanceChampionStats(game,unit,captain,level))
-}
-function advanceChampionStats(game,unit,captain,level) {
-  const factor = (1 + (level - 1) * .34) / (1 + (unit.level - 1) * .34)
-  for (const key of ['maxHp','atk','heal']) {
-    const base = lastingStat(unit,key)
-    const growth = Math.round(base * factor) - base
-    unit[key] += growth
-    if (key === 'maxHp') unit.hp += growth
-  }
-  unit.level = captain.level = level
+  return withBuildStatMutation(game,unit,()=>{
+    const steps=level-unit.level
+    unit.hp += steps*CAPTAIN.starHealth
+    unit.maxHp += steps*CAPTAIN.starHealth
+    unit.atk += steps*CAPTAIN.starPower
+    if (usesHealingPower(unit)) unit.heal += steps*CAPTAIN.starPower
+    unit.level = captain.level = level
+  })
 }

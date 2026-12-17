@@ -1,9 +1,10 @@
+import {deployAndAssign} from './armyFixtures.js'
 import {claimTestReward, setTestRewardShelf, claimAvailableReward} from './rewardFixtures.js'
 import { fixtureCompany } from './armyFixtures.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ORDER_BOOK, handScore, scoringHand } from './orders.js'
-import { createGame, selectCard, discard, recommendHand, previewHand, deploy, beginBattle, tick,
+import { createGame, selectCard, discard, recommendHand, previewHand, beginBattle, tick,
   trainOrder, nextWave, chooseReward, snapshotGame, restoreGame, printingCost, printCards, JOKERS } from './engine.js'
 
 const faceOf = card => card.suit + card.rank
@@ -45,7 +46,7 @@ function winWave(game) {
     const ids = recommendHand(game)
     if (!ids) break
     game.selected = ids
-    assert.ok(deploy(game))
+    assert.ok(deployAndAssign(game))
   }
   assert.ok(beginBattle(game))
   for (let i = 0; i < 1200 && game.phase === 'battle'; i++) tick(game,.25)
@@ -80,7 +81,7 @@ for (const key of ['five','flushHouse','flushFive']) {
     assert.equal(game.gold,beforeGold-cost)
     const scout = game.hand.find(c=>!bases.includes(c) && !targets.includes(c))
     game.selected = [scout.id]
-    assert.ok(deploy(game))
+    assert.ok(deployAndAssign(game))
     const triggered = game.jokers[0].triggers
     for (const card of [...bases,...targets]) assert.ok(selectCard(game,card.id))
     game = restoreGame(snapshotGame(game))
@@ -91,7 +92,7 @@ for (const key of ['five','flushHouse','flushFive']) {
     assert.equal(preview.containsFlush,key!=='five'); assert.ok(preview.containsPair)
     // A stronger natural variant from an earlier wave must not outrank a secret hand.
     game.stats.bestHand = '皇家同花顺'
-    assert.ok(deploy(game))
+    assert.ok(deployAndAssign(game))
     assert.equal(game.lastDeploy.score,preview.score.total)
     assert.equal(game.stats.bestHand,ORDER_BOOK[key].name)
     assert.equal(leader.maxHp,old.maxHp + (preview.bonus.vitality || 0))
@@ -172,5 +173,5 @@ test('a modified same-suit four of a kind triggers both the crown and the banner
   assert.equal(preview.key,'four');assert.equal(preview.scoringIds.length,4)
   assert.equal(preview.recruits[0].pattern,'four');assert.equal(preview.recruits[0].cardSlot,source.suit+source.rank)
   assert.equal(preview.count,1)
-  assert.ok(deploy(game));assert.deepEqual(game.jokers.map(j=>j.triggers),[1,1])
+  assert.ok(deployAndAssign(game));assert.deepEqual(game.jokers.map(j=>j.triggers),[1,1])
 })

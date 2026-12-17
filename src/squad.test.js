@@ -1,3 +1,4 @@
+import {deployAndAssign} from './armyFixtures.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {CARD_CATALOG,getCardDesign} from './cardCatalog.js'
@@ -6,7 +7,7 @@ import {CAMP_AREA,fitFormation} from './formation.js'
 import {GRADES,gradeForScore} from './quality.js'
 import {workshopPairs} from './forge.js'
 import {grantExperience,soldierValue} from './training.js'
-import {createGame,addUnit,deploy,previewHand,beginBattle,tick,designateChampion,drillPreview,drill,moveInCamp,restoreGame,snapshotGame,nextWave,forgeUnit,promotionPreview,toggleSoldierLock} from './engine.js'
+import {createGame,addUnit,previewHand,beginBattle,tick,designateChampion,drillPreview,drill,moveInCamp,restoreGame,snapshotGame,nextWave,forgeUnit,promotionPreview,toggleSoldierLock} from './engine.js'
 
 function soldier(g,face,stars=1) {
   const design=getCardDesign(face)
@@ -90,7 +91,7 @@ test('a champion stays in formation while the next hand recruits independently',
   g.phase='shop';g.rewardChosen='power';assert.ok(nextWave(g))
   assert.equal(g.champion.unitId,main.id)
   assert.equal(new Set([...g.hand,...g.deck].map(c=>c.baseFace||c.suit+c.rank)).size,52)
-  deal(g,['♠5','♦9','♥9']);assert.ok(deploy(g))
+  deal(g,['♠5','♦9','♥9']);assert.ok(deployAndAssign(g))
   assert.equal(g.allies.length,2);assert.equal(g.allies[0].trainingXp,16)
   assert.deepEqual(restoreGame(snapshotGame(g)).champion,g.champion)
 })
@@ -107,7 +108,7 @@ test('designating a champion keeps recruitment open and voluntary training advan
   }
   g.selected=[g.hand[0].id]
   assert.equal(previewHand(g).actualUnits,1)
-  assert.ok(deploy(g));assert.equal(g.allies.length,2)
+  assert.ok(deployAndAssign(g));assert.equal(g.allies.length,2)
 })
 
 for (const suit of Object.keys(ROYAL_MARCHES)) test(suit+'K scores to activate a distinct royal march once per wave',()=>{
@@ -115,7 +116,7 @@ for (const suit of Object.keys(ROYAL_MARCHES)) test(suit+'K scores to activate a
   designateChampion(g,main.id);grantExperience(g,main,8);deal(g,[suit+'K'])
   const p=previewHand(g),oldPeriod=escort.period,oldAtk=main.atk
   assert.equal(p.marchSuit,suit);assert.ok(p.combo.some(t=>t.includes(ROYAL_MARCHES[suit].name)))
-  assert.ok(deploy(g));assert.ok(g.royalMarch && main.marching);assert.ok(main.atk>=oldAtk*1.5)
+  assert.ok(deployAndAssign(g));assert.ok(g.royalMarch && main.marching);assert.ok(main.atk>=oldAtk*1.5)
   assert.equal(escort.shield,Math.ceil(main.maxHp*(suit==='♠'?.36:.18)))
   assert.equal(!!escort.royalWard,suit==='♥')
   assert.equal(escort.period,oldPeriod*(suit==='♣'?.8:1))
@@ -155,7 +156,7 @@ test('a current-format fourteen-soldier save retains its grandfathered roster an
   while(g.allies.length<14)g.allies.push({...g.allies[0],id:'legacy-'+g.allies.length})
   const snap=snapshotGame(g);delete snap.squadRules
   const loaded=restoreGame(snap);assert.equal(loaded.legacyFieldSize,14)
-  loaded.selected=[loaded.hand[0].id];assert.ok(deploy(loaded));assert.equal(loaded.allies.length,14)
+  loaded.selected=[loaded.hand[0].id];assert.ok(deployAndAssign(loaded));assert.equal(loaded.allies.length,14)
   assert.ok(restoreGame(snapshotGame(loaded)))
   loaded.phase='shop';loaded.rewardChosen='power';nextWave(loaded);assert.equal(loaded.legacyFieldSize,14);assert.ok(restoreGame(snapshotGame(loaded)))
 })
@@ -176,7 +177,7 @@ test('all printed professions fuse with different jobs and train with their own,
     const same=donor.jobId===receiver.jobId
     assert.equal(drillPreview(g,donor.id,receiver.id).kind,same?'drill':'profession')
     assert.ok(drill(g,donor.id,receiver.id))
-    assert.equal(receiver.trainingXp,same?2:0);assert.equal(receiver.level,1);assert.equal(g.handsLeft,3)
+    assert.equal(receiver.trainingXp,soldierValue(donor));assert.equal(receiver.level,1);assert.equal(g.handsLeft,3)
     assert.equal(g.allies.length,1);assert.equal(g.allies[0].id,receiver.id)
   }
 })
@@ -201,7 +202,7 @@ test('a protected champion remains protected after reload and scoring its signat
   const saved=restoreGame(snapshotGame(g))
   saved.phase='shop';saved.rewardChosen='power';nextWave(saved)
   deal(saved,['♠5'])
-  assert.ok(deploy(saved));assert.ok(saved.allies[0].locked)
+  assert.ok(deployAndAssign(saved));assert.ok(saved.allies[0].locked)
   toggleSoldierLock(saved,saved.allies[0].id);assert.equal(saved.champion.locked,false)
 })
 test('recruit grade follows final scored chips and mult, including studied hands, escorts and overflow',()=>{
@@ -213,7 +214,7 @@ test('recruit grade follows final scored chips and mult, including studied hands
     const g=createGame({doctrine:'scarlet'})
     g.handLevels.pair=level;deal(g,['♠'+rank,'♣'+rank])
     const p=previewHand(g);assert.equal(p.score.total,total);assert.equal(p.grade,grade)
-    assert.ok(p.recruits.every(u=>u.grade===grade));assert.ok(deploy(g))
+    assert.ok(p.recruits.every(u=>u.grade===grade));assert.ok(deployAndAssign(g))
     assert.equal(g.lastDeploy.grade,grade)
     for(const u of g.allies)assert.equal(u.grade,grade)
     assert.deepEqual(restoreGame(snapshotGame(g)).allies,g.allies)
@@ -224,7 +225,7 @@ test('recruit grade follows final scored chips and mult, including studied hands
   while(g.allies.length<5)soldier(g,'♣8')
   deal(g,['♠8','♣8'])
   const p=previewHand(g);assert.equal(p.actualUnits,0)
-  assert.ok(p.reserve.every(u=>u.grade===1));assert.ok(deploy(g))
+  assert.ok(p.reserve.every(u=>u.grade===1));assert.ok(deployAndAssign(g))
   assert.equal(g.allies.find(u=>u.id===p.trainerId).trainingXp,p.reserve.reduce((total,u)=>total+soldierValue(u),0))
 })
 test('a cleared battle preserves soldiers and stores closing positions separately through a reload',()=>{

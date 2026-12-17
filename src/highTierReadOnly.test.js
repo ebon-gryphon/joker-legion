@@ -31,7 +31,7 @@ test('the four upgraded silhouettes retain the original drawUnit interaction geo
   const soldier=freeze(unit(job,grade)),before=copy(soldier),height=49+(grade>=4?3:0)
   const expected={id:soldier.id,side:'ally',left:268,right:322,top:208-height,bottom:211}
   for(const walking of [false,true])for(const reduced of [false,true]){
-   const bounds=drawUnit(context(),soldier,freeze({x:295,y:208,walking,pendingDamage:0}),2,0,y=>y,new Map(),0,true,null,2,reduced,null,null,null,[])
+   const bounds=drawUnit(context(),soldier,freeze({x:295,y:208,walking,pendingDamage:0}),2,0,y=>y,new Map(),0,true,null,2,reduced,null,null,null)
    assert.deepEqual(bounds,expected)
   }
   const profile=performanceOf(soldier),contact=actionPose(profile,profile.windup)

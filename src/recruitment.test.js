@@ -1,3 +1,4 @@
+import {TALENTS} from './talents.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { CARD_RANKS } from './cardCatalog.js'
@@ -109,7 +110,8 @@ test('leader reveals use the published exclusive probabilities and only an accep
   priest.cooldown=0;Object.assign(patient,{x:priest.x+8,y:priest.y})
   const before=patient.shield;tick(g,.1)
   assert.equal(priest.legendGuard,undefined)
-  assert.equal(patient.shield,before+Math.ceil(priest.maxHp*.12))
+  const extras=(g.combatLedger.talentEvents || []).filter(e=>e.lastTarget===patient.id && ['cover','bless','ward'].includes(TALENTS[e.id].action)).reduce((sum,e)=>sum+e.amount,0)
+  assert.equal(patient.shield,before+Math.ceil(priest.maxHp*.12)+extras)
   assert.ok(restoreGame(snapshotGame(g)))
 })
 

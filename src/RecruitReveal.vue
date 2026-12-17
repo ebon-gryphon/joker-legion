@@ -1,6 +1,7 @@
 <script setup>
 import {computed} from 'vue'
 import {recruitmentView,presentationNumber} from './presentationViews.js'
+import TalentList from './TalentList.vue'
 import HighTierReveal from './HighTierReveal.vue'
 const props=defineProps({receipt:{type:Object,default:null},revealed:{type:Boolean,default:true},qualityVisible:{type:Boolean,default:true},
   actualUnit:{type:Object,default:null},enabled:{type:Boolean,default:true},speed:{type:Number,default:1},
@@ -22,6 +23,7 @@ const modelReveal=computed(()=>view.value?.revealed && view.value.grade>=5 && ac
       <div v-if="view.gains.length" class="recruit-actual-stats"><span v-for="gain in view.gains" :key="gain.label">{{ gain.label }} <b>{{ gain.value }}</b></span></div>
     </template>
     <span v-else class="recruit-placeholder">征募结果将在揭晓后显示</span>
+    <TalentList v-if="view.revealed && receipt?.talents?.length" :unit="{talents:receipt.talents,grade:view.grade}" compact/>
   </section>
 </template>
 <style scoped>

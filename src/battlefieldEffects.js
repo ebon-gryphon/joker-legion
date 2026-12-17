@@ -1,11 +1,13 @@
 import { LURE_REVEAL, LURE_TRAVEL } from './performers.js'
-import { rect, glyph, disk, snap, diamond, line, cross, outline } from './pixelDrawing.js'
+import { rect, glyph, disk, snap, diamond, line, cross } from './pixelDrawing.js'
 import { SPADE } from './battlefieldScenery.js'
 import { wagonPosition } from './convoy.js'
 import { PERFORMANCES } from './performance.js'
 import { restingPose } from './choreography.js'
 import { performanceOf } from './performance.js'
 import { paintMissile } from './choreography.js'
+import {CAMP_AREA} from './formation.js'
+import {paintHudMark} from './combatHud.js'
 import { ENEMY_CATALOG } from './enemyCatalog.js'
 import { drawCardSprite } from './spriteAtlas.js'
 
@@ -148,30 +150,45 @@ export function drawEffect(c, effect, time, yMap, reduced, lag, labels) {
     c.globalAlpha = Math.min(1, life * 2); const spread = (type === 'burst' ? 42 : 25) * progress
     if (type === 'burst') diamond(c, x, y, 20 + spread, 7 + spread * .3, color)
     for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; rect(c, x + Math.cos(a) * spread, y - 14 + Math.sin(a) * spread * .65, progress > .65 ? 2 : 4, progress > .65 ? 2 : 4, i % 2 ? color : '#ecceb3') }
-  } else if (type === 'heal') { c.globalAlpha = Math.min(1, life * 3); cross(c, x + 7, y - 10 - progress * 22, 4, '#f0adbd') }
-  else if (type === 'telegraph') { c.globalAlpha = .3; diamond(c, x, y, effect.radius || 62, 24, '#d6758a') }
-  if (effect.text && type !== 'projectile') {
-    const large = type === 'burst' && String(effect.text).length > 3, yy = y - (large ? 30 : 24) - progress * 22
-    labels.push({damageTarget:type==='damage'?effect.target:null,amount:effect.amount,text:effect.text,x,y:yy,size:large ? 16 : 13,color,alpha:Math.min(1,life*3)})
+  } else if(type==='heal'){
+    paintHudMark(c,'heal',x+5,y-15-(reduced?0:Math.round(progress*12)),'#9ad6ad')
+  }
+  if(effect.text && type!=='projectile'){
+    const numeric=type==='damage' && Number.isFinite(effect.amount) || type==='heal'
+    const age=duration-life
+    if(numeric && age<.65){
+      labels.push({damageTarget:type==='damage'?effect.target:null,amount:effect.amount,text:type==='heal'?'+'+Math.round(Number(effect.text)):effect.text,
+        x,y:y-20-(reduced?0:Math.round(age/.65*14)),size:13,color:type==='heal'?'#a8dbb8':'#f2e5cb',alpha:Math.min(1,(.65-age)*6)})
+    }else if(type==='burst' && effect.text==='护盾'){
+      paintHudMark(c,'guard',x-4,y-26,'#a7d5bd')
+    }else if(type==='burst' && effect.text==='命线断裂'){
+      labels.push({priority:'warning',text:'已打断',x,y:y-24,size:14,color:'#a7d5bd',alpha:Math.min(1,life*3)})
+    }else if(!numeric && type==='damage'){
+      labels.push({priority:'warning',text:effect.text,x,y:y-24,size:14,color:'#f2a3a5',alpha:Math.min(1,life*3)})
+    }
   }
   c.restore()
 }
 
-export function telegraph(c, mark, time, yMap, labels) {
-  if (!mark) return
-  const pulse=mark.mode==='pulse'
-  const x = pulse?500:snap(mark.x || 500), y = snap(yMap(mark.y || 260)), rx = pulse?465:mark.radius || 100, ry = pulse?58:24, remaining = Math.max(0, mark.remaining || 0), duration = mark.duration || 3
-  c.save(); c.globalAlpha = .45
+// Project the actual circle in simulation space, including the lane depth scaling.
+// A whole-army pulse spans all lanes. The border is a low-resolution staircase.
+export function telegraph(c,mark,time,yMap,reduced=false){
+  if(!mark)return
+  const pulse=mark.mode==='pulse',x=mark.x ?? 500,y=mark.y ?? 260,r=mark.radius
+  c.save()
+  c.fillStyle='#ac405320'
+  c.strokeStyle=reduced || Math.floor(time*3)%2===0?'#ef9292':'#cf707d'
+  c.lineWidth=2
   if(pulse){
-    c.fillStyle='#70439b';c.fillRect(35,y-ry,930,ry*2)
-    c.globalAlpha=.9;for(let i=0;i<5;i++){const xx=120+i*190;line(c,xx-18,y+12,xx-18,y-14,'#dab2ff');line(c,xx-18,y-14,xx,y-3,'#dab2ff');line(c,xx,y-3,xx+18,y-14,'#dab2ff');line(c,xx+18,y-14,xx+18,y+12,'#dab2ff')}
-    c.globalAlpha=.45
+    const top=yMap(CAMP_AREA.top),height=yMap(CAMP_AREA.bottom)-top
+    c.fillRect(0,top,1000,height);c.strokeRect(0,top,1000,height)
+  }else{
+    c.beginPath()
+    for(let i=0;i<=64;i++){
+      const a=i*Math.PI/32,px=Math.round((x+r*Math.cos(a))/2)*2,py=Math.round(yMap(y+r*Math.sin(a))/2)*2
+      if(i===0)c.moveTo(px,py);else c.lineTo(px,py)
+    }
+    c.closePath();c.fill();c.stroke()
   }
-  for (let dx = -rx; dx < rx; dx += 10) for (let dy = -ry; dy < ry; dy += 8) if (dx * dx / (rx * rx) + dy * dy / (ry * ry) < 1 && (Math.floor(dx / 10) + Math.floor(dy / 8)) % 2 === 0) rect(c, x + dx, y + dy, 8, 6, '#a74264')
-  c.globalAlpha = 1; diamond(c, x, y, rx, ry, Math.floor(time * 7) % 2 === 0 ? '#f0a0ae' : '#a54e70'); diamond(c, x, y, rx - 10, ry - 4, '#88425d')
-  for (let i = 0; i < 8; i++) { const angle = i * Math.PI / 4; cross(c, x + Math.cos(angle) * rx, y + Math.sin(angle) * ry, 3, '#eaa1b0') }
-  const label = `${mark.name || '猩红轰击'} ${remaining.toFixed(1)}s`
-  c.font = 'bold 12px "PingFang SC", monospace'; c.textAlign = 'center'; const ww = Math.ceil(c.measureText(label).width / 2) * 2 + 16
-  rect(c, x - ww / 2, y - 45, ww, 22, '#2c172b'); outline(c, x - ww / 2, y - 45, ww, 22, '#b36b81'); rect(c, x - ww / 2 + 2, y - 27, (ww - 4) * (1 - remaining / duration), 2, '#efa7b2')
-  labels.push({priority:'warning',text:label,x,y:y-30,size:14,color:'#ffd5cf'}); c.restore()
+  c.restore()
 }

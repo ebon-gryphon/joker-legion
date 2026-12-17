@@ -1,18 +1,33 @@
-import {enemyPaintOffsets,readableLabels} from './fieldReadability.js'
+import {battlePaintOffsets,unitPaintSize,unitPaintX,readableLabels} from './fieldReadability.js'
 import {paintHostileSignals,paintRites} from './hostileSignals.js'
 import { W, H, rect, hash, line, diamond } from './pixelDrawing.js'
 import { backgroundFrame } from './battlefieldScenery.js'
 import { loadFactionAtlases, pixelAssetUrl } from './spriteAtlas.js'
+import { isBoss } from './bossRules.js'
 import { HOSTILE } from './tactics.js'
 import { enemyPixels } from './enemyArt.js'
 import { getCardDesign } from './cardCatalog.js'
 import { DETACHMENTS } from './recruitment.js'
-import { CAMP_AREA, fitFormation, inCampArea } from './formation.js'
+import { CAMP_AREA, campSlots, fitFormation, inCampArea } from './formation.js'
 import { STEP } from './campaignRules.js'
 import { activeWagon, wagonPosition } from './convoy.js'
 import { drawEffect, drawWagon, telegraph, drawLure } from './battlefieldEffects.js'
 import { filterPresentationEffects, sampleUnitPresentation } from './battlefieldPresentation.js'
 import { drawUnit } from './battlefieldUnits.js'
+import {tableCamera,tableUnitSize} from './tableCamera.js'
+
+// Only painted HUD controls reserve space. Empty parts of a toolbar stay usable as battlefield.
+function battleHudRects(canvas) {
+  const stage=canvas.closest?.('.field-stage')
+  if(!stage)return []
+  const origin=canvas.getBoundingClientRect()
+  const rects=[]
+  for(const el of stage.querySelectorAll('.field-head,.battle-topline>*,.boss-warning,.bell-alert,.scene-tools button,.trick-bar,.convoy-call,.scene-action button')){
+    const r=el.getBoundingClientRect()
+    if(r.width && r.height)rects.push({left:r.left-origin.left-2,right:r.right-origin.left+2,top:r.top-origin.top-2,bottom:r.bottom-origin.top+2})
+  }
+  return rects
+}
 
 // Interpolates simulation snapshots and paints the 1000 × 360 battlefield.
 export function createBattlefield(canvas) {
@@ -26,8 +41,8 @@ export function createBattlefield(canvas) {
   const atlasSubscription = loadFactionAtlases(), enemyArt = new Map(), previous = new Map()
   let cameraX = W / 2, cameraPhase, viewScale = 1, viewLeft = 0, viewTop = 0
   let laneStart=192, laneScale=1, formationKey='', formationView=null
+  let currentViewport
   const campAreas = []
-  const campNames = []
   let sampledGame, sampledAt = -1, sampledWave = 0, previousEffects = []
   function captureStep(game) {
     if (game.phase !== 'battle') return
@@ -57,12 +72,8 @@ export function createBattlefield(canvas) {
   function pickUnit(clientX, clientY, side, excludeId) {
     const rect = canvas.getBoundingClientRect()
     const x=(clientX-rect.left-viewLeft)/viewScale, y=(clientY-rect.top-viewTop)/viewScale
-    if (side==='ally' && !excludeId) {
-      const name=campNames.findLast(box=>Math.abs(clientX-rect.left-box.x)<=box.half && clientY-rect.top>=box.y-box.size && clientY-rect.top<=box.y+2)
-      if (name) return name.id
-    }
     // Later-painted soldiers stand in front of overlapping silhouettes.
-    return campAreas.findLast(area=>area.side===side && area.id!==excludeId && x>=area.left && x<=area.right && y>=area.top && y<=area.bottom)?.id
+    return campAreas.findLast(area=>(!side || area.side===side) && area.id!==excludeId && x>=area.left && x<=area.right && y>=area.top && y<=area.bottom)?.id
   }
   const backdropImage = new Image()
   const wagonArt = new Image()
@@ -96,12 +107,22 @@ export function createBattlefield(canvas) {
         return {...u, side:'ally', type:design.type, color:design.color, jobId:DETACHMENTS[u.pattern]?.job || design.jobId, rank:design.rank, suit:design.suit, hp:1, maxHp:1}
       })
     }
-    const allies = game.phase === 'shop' ? closingArmy : game.allies
+    const compact=!!options.compactTable
+    const shopDisplay=game.phase==='shop' && (compact || width>=1000)
+    const shopSlots=shopDisplay?campSlots(game.formation):null
+    const allies = compact && shopDisplay ? game.allies : shopDisplay ? closingArmy.map((unit,i)=>{
+      const returned=game.allies.find(u=>u.id===unit.id)
+      return {...unit,...shopSlots[i],hp:returned?.hp ?? unit.hp,maxHp:returned?.maxHp ?? unit.maxHp}
+    }) : game.phase === 'shop' ? closingArmy : game.allies
     const now = options.time ?? performance.now() / 1000, dt = Math.min(.1, Math.max(0, now - lastTime)); lastTime = now
     const paused = !!options.paused, reduced = !!options.reducedMotion; if (!paused && !reduced) artTime += dt
-    const layoutKey=game.phase==='ready'?JSON.stringify([width,height,options.panelBounds?.left,options.panelBounds?.top,(options.reservedRects || []).map(r=>[r.left,r.top,r.right ?? r.left+r.width,r.bottom ?? r.top+r.height])]):''
+    const compactCamp=game.phase==='ready' || shopDisplay
+    const table=compact?tableCamera(width,height,compactCamp,[...allies,...game.enemies]):null
+    const layoutKey=!compact && compactCamp?JSON.stringify([width,height,options.panelBounds?.left,options.panelBounds?.top,(options.reservedRects || []).map(r=>[r.left,r.top,r.right ?? r.left+r.width,r.bottom ?? r.top+r.height])]):''
     if(layoutKey && layoutKey!==formationKey){formationView=fitFormation(width,height,options.panelBounds,options.reservedRects || []);formationKey=layoutKey}
-    const framing=game.phase==='ready'?formationView:null
+    if(compact)formationKey=''
+    const framing=compactCamp?table || formationView:null
+    currentViewport=(table || framing)?.viewport
     const t = artTime, cropSky = !framing && width / height > W / H
     const allyFront = allies.length ? Math.max(...allies.map(u => u.x)) : 140
     const enemyFront = game.enemies.length ? Math.min(...game.enemies.map(u => u.x)) : allyFront + 160
@@ -111,17 +132,28 @@ export function createBattlefield(canvas) {
     const rightEdge = Math.min(W, Math.max(enemyFront, ...feet) + 64)
     const span = landscapeBattle ? Math.max(410, rightEdge-leftEdge)
       : game.phase === 'battle' ? Math.max(410, Math.abs(enemyFront-allyFront)+230) : 410
-    const scale = framing?.scale ?? Math.max(width / W, Math.min(height / H, width / span))
-    const offsetY = framing?.top ?? (cropSky ? height - H * scale : (height - H * scale) / 2), cameraTop = cropSky ? Math.max(0, -offsetY / scale) : 0
+    const scale = table?.scale ?? framing?.scale ?? Math.max(width / W, Math.min(height / H, width / span))
+    const offsetY = table?.top ?? framing?.top ?? (cropSky ? height - H * scale : (height - H * scale) / 2), cameraTop = cropSky ? Math.max(0, -offsetY / scale) : 0
     // A shallow viewport compresses lane depth so soldiers' heads stay visible.
-    const yScale = framing?.depth ?? (cropSky ? Math.min(1, Math.max(.25, (326 - Math.max(192,cameraTop+60))/134)) : 1)
-    const yStart = framing ? CAMP_AREA.top+(192-CAMP_AREA.top)*yScale : cropSky ? Math.max(192,cameraTop+60) : 192
+    const yScale = table?.depth ?? framing?.depth ?? (cropSky ? Math.min(1, Math.max(.25, (326 - Math.max(192,cameraTop+60))/134)) : 1)
+    const yStart = table?.start ?? (framing ? CAMP_AREA.top+(192-CAMP_AREA.top)*yScale : cropSky ? Math.max(192,cameraTop+60) : 192)
     const yMap = value => yStart + (value - 192) * yScale
-    const sceneHeight = framing ? Math.max(H, Math.ceil(yMap(CAMP_AREA.bottom)+12)) : H
-    if (scene.height!==sceneHeight) scene.height=sceneHeight
+    const sceneHeight = compact ? Math.ceil(height/scale)+2 : framing ? Math.max(H, Math.ceil(yMap(CAMP_AREA.bottom)+12)) : H
+    const pad=compact?Math.max(90,Math.ceil(table.left/scale)):0
+    const sceneWidth=compact?pad+Math.max(W,Math.ceil((width-table.left)/scale))+2:W
+    // Zoom follows moving troops. Reuse the backing store while the visible
+    // source rectangle changes, so movement does not reallocate a canvas per frame.
+    if(compact){
+      if(scene.width<sceneWidth)scene.width=Math.ceil(sceneWidth/64)*64
+      if(scene.height<sceneHeight)scene.height=Math.ceil(sceneHeight/64)*64
+    }else{
+      if(scene.width!==sceneWidth)scene.width=sceneWidth
+      if(scene.height!==sceneHeight)scene.height=sceneHeight
+    }
     c.setTransform(1, 0, 0, 1, 0, 0); c.imageSmoothingEnabled = false
-    c.clearRect(0,0,W,sceneHeight)
+    c.clearRect(0,0,sceneWidth,sceneHeight)
     c.save()
+    c.translate(pad,0)
     const presentation=options.presentation?{...options.presentation,reducedMotion:reduced || options.presentation.reducedMotion}:null
     const units = [...allies, ...(game.enemies || [])].filter(unit => unit.hp > 0 && !unit.dead)
     const hasStep = game.phase==='battle' && sampledGame===game && sampledWave===game.wave && Math.abs(game.time-sampledAt-STEP)<1e-6
@@ -143,7 +175,7 @@ export function createBattlefield(canvas) {
     const wagon = activeWagon(game)
     const wagonPoint = wagon && wagonPosition(wagon, game.waveTime-lag)
     const halfView = width/(2*scale)
-    if (framing) cameraX=(width*.5-framing.left)/scale
+    if (table || framing) cameraX=(width*.5-(table || framing).left)/scale
     else if (halfView < W/2) {
       const focus=landscapeBattle ? (leftEdge+rightEdge)/2 : game.phase==='battle' ? (allyFront+enemyFront)/2 : allyFront
       const target=Math.max(halfView,Math.min(W-halfView,focus + (game.phase==='shop' && width>=1000 ? halfView*.55 : 0)))
@@ -156,8 +188,8 @@ export function createBattlefield(canvas) {
     } else cameraX=W/2
     cameraPhase=game.phase
     laneStart=yStart; laneScale=yScale
-    campAreas.length=0; campNames.length=0
-    if (framing) {
+    campAreas.length=0
+    if (framing && !shopDisplay) {
       const {left,right}=CAMP_AREA, top=yMap(CAMP_AREA.top), bottom=yMap(CAMP_AREA.bottom)
       c.save()
       c.fillStyle=options.dragPoint ? '#b1965328' : '#b196530b'
@@ -172,87 +204,83 @@ export function createBattlefield(canvas) {
     }
     for (const effect of stageEffects) if (['summon', 'burst', 'telegraph', 'death'].includes(effect.type)) drawEffect(c, effect, t, yMap, reduced, lag, labels)
     if (wagon) drawWagon(c, wagonArt, wagon, game.waveTime-lag, wagonPoint, yMap, reduced)
-    const offsets=game.phase==='battle' && !options.targetSide?enemyPaintOffsets(game.enemies):new Map()
-    paintHostileSignals(c,game,yMap,labels,offsets)
-    telegraph(c, game.bossTelegraph, t, yMap, labels); units.sort((a,b)=>(yMap(a.y)+(offsets.get(a.id)?.y || 0))-(yMap(b.y)+(offsets.get(b.id)?.y || 0)) || a.x-b.x)
-    for (const unit of units) {
-      if (framing && unit.id===options.liftedUnit) continue
-      const old = hasStep && previous.get(unit.id)
-      const sample = {
-        x: old ? old.x + (unit.x-old.x)*alpha : unit.x,
-        y: old ? old.y + (unit.y-old.y)*alpha : unit.y,
-        walking: old && Math.abs(old.x-unit.x)+Math.abs(old.y-unit.y)>.3,
-        showName: game.phase==='battle' && unit.side==='ally',
-        scouted: unit.side === 'ally' && game.feint?.result === 'active' && unit.type === game.feint.target,
-        pendingDamage: pendingDamage.get(unit.id) || 0,
-      }
-      const shift=offsets.get(unit.id)
-      const paintY=shift?value=>yMap(value)+shift.y:yMap
-      sample.x+=shift?.x || 0
-      const bounds=drawUnit(c,unit,sample,t,lag,paintY,enemyArt,cameraTop,game.phase==='ready',options.orderTarget,visualTime,reduced,game.bossTelegraph,options.selectedUnit,options.targetSide,labels,sampleUnitPresentation(unit,presentation))
-      if (unit.lure) drawLure(c,unit.lure,visualTime,yMap,reduced)
-      if(bounds) campAreas.push(bounds)
+    const separate=game.phase==='battle' && !options.targetSide
+    const left=Math.round(width/2-cameraX*scale),top=Math.round(offsetY)
+    const safe={left:Math.max(-pad,-left/scale),right:Math.min(sceneWidth-pad,(width-left)/scale),
+      top:Math.max(0,-top/scale),bottom:Math.min(compact?sceneHeight:H,(height-top)/scale)}
+    const hud=separate && !compact?battleHudRects(canvas):[]
+    const obstacles=hud.map(r=>({left:(r.left-left)/scale,right:(r.right-left)/scale,
+      top:(r.top-top)/scale,bottom:(r.bottom-top)/scale,upper:r.top+r.bottom<height}))
+    const statusLayer=separate?[]:null
+    const samples=units.map(unit=>{
+      const old=hasStep && previous.get(unit.id)
+      const x=old?old.x+(unit.x-old.x)*alpha:unit.x,y=old?old.y+(unit.y-old.y)*alpha:unit.y
+      const size=compact?tableUnitSize(unit,compactCamp,units.length):unitPaintSize(unit)
+      return {unit,x:unitPaintX(unit,x,visualTime,reduced),
+        y:isBoss(unit.type)?Math.max(yMap(y),cameraTop+size.height+26):yMap(y),size,compactBattle:compact && !compactCamp,
+        walking:old && Math.abs(old.x-unit.x)+Math.abs(old.y-unit.y)>.3,
+        inspectable:separate,
+        scouted:unit.side==='ally' && game.feint?.result==='active' && unit.type===game.feint.target,
+        pendingDamage:pendingDamage.get(unit.id) || 0,statusLayer}
+    })
+    const offsets=separate?battlePaintOffsets(samples,safe,obstacles):new Map()
+    const signalOffsets=new Map()
+    for(const s of samples){
+      const shift=offsets.get(s.unit.id)
+      s.paintX=Math.round(s.x)+(shift?.x || 0)
+      s.paintY=Math.round(s.y)+(shift?.y || 0)
+      signalOffsets.set(s.unit.id,{x:s.paintX-s.unit.x,y:s.paintY-yMap(s.unit.y),
+        extraHeight:compact?s.size.height-unitPaintSize(s.unit).height:0})
     }
-    for (const effect of stageEffects) if (!['summon', 'burst', 'telegraph', 'death'].includes(effect.type)) drawEffect(c, effect, t, yMap, reduced, lag, labels)
+    paintHostileSignals(c,game,yMap,signalOffsets)
+    telegraph(c,game.bossTelegraph,t,yMap,reduced)
+    if(separate)samples.sort((a,b)=>a.paintY-b.paintY || (a.unit.id<b.unit.id?-1:1))
+    else samples.sort((a,b)=>a.unit.y-b.unit.y || a.unit.x-b.unit.x)
+    for(const s of samples){
+      const unit=s.unit
+      if(framing && unit.id===options.liftedUnit)continue
+      const bounds=drawUnit(c,unit,s,t,lag,yMap,enemyArt,cameraTop,game.phase==='ready',options.orderTarget,visualTime,reduced,game.bossTelegraph,options.selectedUnit,options.targetSide,sampleUnitPresentation(unit,presentation))
+      if(unit.lure)drawLure(c,unit.lure,visualTime,yMap,reduced)
+      if(bounds)campAreas.push(bounds)
+    }
+    if(statusLayer)for(const item of statusLayer.sort((a,b)=>a.priority-b.priority))item.paint()
+    for(const effect of stageEffects){
+      if(['summon','burst','telegraph','death'].includes(effect.type))continue
+      const shift=separate && effect.type==='damage' && signalOffsets.get(effect.target)
+      if(shift)drawEffect(c,{...effect,x:effect.x+shift.x},t,y=>yMap(y)+shift.y,reduced,lag,labels)
+      else drawEffect(c,effect,t,yMap,reduced,lag,labels)
+    }
     if (!reduced) for (let i = 0; i < 16; i++) if (Math.floor(t * 2 + i) % 4 === 0) rect(c, (hash(`dust-x-${i}`) * W + t * (i % 2 ? 2 : -2) + W) % W, 140 + hash(`dust-y-${i}`) * 190, 2, 2, i % 3 ? '#796579' : '#b89b70')
-    if (!framing) for (const [x, sign] of [[12, 1], [988, -1]]) { line(c, x, 344, x + sign * 30, 344, '#b2946a'); line(c, x, 344, x, 326, '#b2946a'); diamond(c, x + sign * 6, 338, 3, 3, '#b2946a') }
-    paintRites(c,game,yMap,offsets)
+    if (!framing) for (const [x, sign] of [[12, 1], [988, -1]]) {
+      const y=compact?yMap(344):344
+      line(c,x,y,x+sign*30,y,'#b2946a');line(c,x,y,x,y-18,'#b2946a');diamond(c,x+sign*6,y-6,3,3,'#b2946a')
+    }
+    paintRites(c,game,yMap,signalOffsets)
     c.restore(); display.setTransform(dpr, 0, 0, dpr, 0, 0); display.imageSmoothingEnabled = false; display.fillStyle = '#151321'; display.fillRect(0, 0, width, height)
     viewLeft=Math.round(width/2-cameraX*scale); viewTop=Math.round(offsetY); viewScale=scale
-    const drawWidth = Math.round(W * scale)
+    const drawWidth = Math.round(sceneWidth * scale)
     if(backdropImage.complete && backdropImage.naturalWidth){
-      const frame=backgroundFrame(width,height,backdropImage.naturalWidth,backdropImage.naturalHeight)
-      display.drawImage(backdropImage,frame.x,frame.y,frame.w,frame.h)
+      const sw=backdropImage.naturalWidth,sh=backdropImage.naturalHeight
+      const cropTop=compact?Math.round(sh*.12):0
+      const frame=backgroundFrame(width,height,sw,sh-cropTop)
+      if(compact)frame.x=Math.round((width-frame.w)*.46)
+      display.drawImage(backdropImage,0,cropTop,sw,sh-cropTop,frame.x,frame.y,frame.w,frame.h)
+      if(compact){display.fillStyle='rgba(26,24,30,.15)';display.fillRect(0,0,width,height)}
     }
-    display.drawImage(scene,viewLeft,viewTop,drawWidth,Math.round(sceneHeight*scale))
+    if(compact)display.drawImage(scene,0,0,sceneWidth,sceneHeight,viewLeft-pad*scale,viewTop,sceneWidth*scale,sceneHeight*scale)
+    else display.drawImage(scene,viewLeft,viewTop,drawWidth,Math.round(sceneHeight*scale))
     // Keep sprite pixels on the world canvas and rasterize text at the actual display resolution.
     display.save()
     display.textAlign='center'; display.lineJoin='round'; display.strokeStyle='#191420'
-    const nameBoxes = []
-    // Dim repeated ordinary names only in combat. Hover uses painted screen coordinates.
-    const ordinaryNames=new Set()
-    const repeatedNames=new Set()
-    if (game.phase==='battle') for (const label of labels) {
-      if (!label.ordinary) continue
-      if (ordinaryNames.has(label.text)) repeatedNames.add(label.text)
-      ordinaryNames.add(label.text)
-    }
-    for (const label of (game.phase==='battle'?readableLabels(labels):labels)) {
-      const size = Math.max(label.size, Math.min(label.size*1.55, label.size*scale))
-      display.font = '700 ' + size + 'px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif'
-      display.lineWidth=Math.max(2.5,size*.22); display.globalAlpha=label.alpha ?? 1
-      const anchorX=viewLeft + label.x*scale, anchorY=viewTop + label.y*scale
-      if (label.ordinary && repeatedNames.has(label.text) && label.unit!==options.selectedUnit) {
-        const hover=options.hoverPoint
-        if (!hover || Math.abs(hover.x-anchorX)>28*scale || hover.y<anchorY-size || hover.y>anchorY+55*scale) display.globalAlpha=.55
-      }
-      let x=anchorX,y=anchorY
-      if (label.unit || label.priority==='warning') {
-        if (x < -10 || x > width+10) continue
-        const half=display.measureText(label.text).width/2+3
-        const safe=framing?.viewport || {left:0,top:0,right:width,bottom:height}
-        const minX=safe.left+half,maxX=safe.right-half
-        x=minX>maxX?(safe.left+safe.right)/2:Math.min(maxX,Math.max(minX,x))
-        const minY=safe.top+size+2,maxY=safe.bottom-3
-        y=Math.min(maxY,Math.max(minY,y))
-        const collides=yy=>nameBoxes.some(b=>Math.abs(x-b.x)<half+b.half && Math.abs(yy-b.y)<size+2)
-        if(collides(y)){
-          const step=size+3
-          for(let row=1;row<12;row++){const above=y-row*step,below=y+row*step
-            if(above>=minY && !collides(above)){y=above;break}
-            if(below<=maxY && !collides(below)){y=below;break}
-          }
-        }
-        nameBoxes.push({x,y,half})
-        if (framing && label.unit) campNames.push({id:label.unit,text:label.text,x,y,half,size})
-        if (y<anchorY-3) {
-          display.save();display.strokeStyle='#d1bb91';display.lineWidth=1
-          display.beginPath();display.moveTo(x+half-2,y+1);display.lineTo(anchorX,anchorY+3);display.stroke();display.restore()
-        }
-      }
-      display.strokeText(label.text,x,y); display.fillStyle=label.color; display.fillText(label.text,x,y)
+    const shown=game.phase==='battle'?readableLabels(labels):labels
+    for(const label of shown){
+      const size=Math.max(label.size,Math.min(label.size*1.55,label.size*scale))
+      display.font='600 '+size+'px system-ui, "PingFang SC", sans-serif'
+      display.lineWidth=2;display.globalAlpha=label.alpha ?? 1
+      const x=viewLeft+label.x*scale,y=viewTop+label.y*scale
+      display.strokeText(label.text,x,y);display.fillStyle=label.color;display.fillText(label.text,x,y)
     }
     display.restore()
   }
-  return { render, resize, deploymentGeometry:()=>({scale:viewScale,left:viewLeft,top:viewTop,laneStart,laneScale,viewport:formationView?.viewport,units:campAreas.map(r=>({...r})),names:campNames.map(r=>({...r}))}), campPoint, pickUnit, dragGrip, captureStep, destroy() { disposed = true; observer?.disconnect(); atlasSubscription.dispose(); backdropImage.onload = null; backdropImage.onerror = null; previous.clear() } }
+  return { render, resize, deploymentGeometry:()=>({scale:viewScale,left:viewLeft,top:viewTop,laneStart,laneScale,viewport:currentViewport,units:campAreas.map(r=>({...r}))}), campPoint, pickUnit, dragGrip, captureStep, destroy() { disposed = true; observer?.disconnect(); atlasSubscription.dispose(); backdropImage.onload = null; backdropImage.onerror = null; previous.clear() } }
 }

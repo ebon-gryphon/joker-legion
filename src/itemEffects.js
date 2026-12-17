@@ -1,8 +1,14 @@
 import { copies, owns, spendCharge, trigger, effect, restoreBase } from './gameState.js'
 import { waveChange } from './standingArmy.js'
 import { scoreContributionRows } from './itemTrace.js'
+import { LANTERN_DELAY } from './campaignRules.js'
 import { lifeItemPreview, LIFE_RULES } from './playerLife.js'
 export { lifeItemPreview } from './playerLife.js'
+export { diamondGold } from './itemTrace.js'
+
+export function receivedHealing(game, unit, base) {
+  return unit.side === 'ally' ? base * (1 + copies(game,'healer-brooch') * .02) : base
+}
 
 export function applyLifeRecruitItems(game,hand) {
   game.lifeItemState ??= {redEchoUsed:false,flushCrownUsed:false}
@@ -30,6 +36,10 @@ export function applyRecruitItems(game, recipient) {
   effect(game,'burst',recipient.x ?? 220,recipient.y ?? 240,'磨刃 · 攻疗 +3','#edb37f')
 }
 
+export function oathShield(unit) {
+  return unit.fusion || unit.fusionJobs?.length>1 ? Math.ceil(unit.maxHp*.08) : 0
+}
+
 export function applyOpeningItems(game) {
   const drums = copies(game,'war-drum'), potion = copies(game,'ward-flask') > 0
   for (const unit of game.allies) {
@@ -39,15 +49,17 @@ export function applyOpeningItems(game) {
       unit.cooldown *= unit.period / before
     })
     if (potion) unit.shield += 18
-    if (owns(game,'oath-standard') && (unit.fusion || unit.fusionJobs?.length > 1)) {
-      unit.shield += Math.ceil(unit.maxHp * .08)
-    }
+    if (owns(game,'oath-standard')) unit.shield += oathShield(unit)
   }
   if (drums) trigger(game,'war-drum','全军疾行')
   if (potion) spendCharge(game,'ward-flask')
   if (owns(game,'oath-standard') && game.allies.some(u=>u.fusion || u.fusionJobs?.length > 1)) trigger(game,'oath-standard','融合成员赋盾')
   if (owns(game,'midnight-lantern')) {
-    for (const unit of game.enemies) unit.cooldown += .8
+    game.tacticsReport.lantern={eligible:game.enemies.length,delayed:0,seconds:LANTERN_DELAY}
+    for (const unit of game.enemies) {
+      unit.cooldown += LANTERN_DELAY
+      unit.lanternPending = true
+    }
     trigger(game,'midnight-lantern','来敌首击延后')
   }
 }

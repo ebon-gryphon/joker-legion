@@ -1,3 +1,6 @@
+export {resolveRecruit,pendingMerge} from './recruitOrder.js'
+export {setHuntPriority} from './tactics.js'
+export {forgetTalent} from './talents.js'
 export {retireEndless} from './campaign.js'
 // Public simulation API used by the game and its headless clients.
 export {

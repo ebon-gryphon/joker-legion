@@ -1,42 +1,50 @@
 <script setup>
 import { championProgress } from "./training.js"
+import { CAPTAIN } from './captainOrders.js'
 import {displayName} from './soldierIdentity.js'
 import { jobOf } from './recruitment.js'
-import {computed,ref,watch} from 'vue'
+import {computed,onBeforeUnmount,ref,watch} from 'vue'
 import DraggedSoldier from './DraggedSoldier.vue'
-import MergeWarning from './MergeWarning.vue'
+import SoldierSheet from './SoldierSheet.vue'
 import PixelSprite from './PixelSprite.vue'
 import {getSpriteFrame} from './spriteAtlas.js'
-import {drillPreview,drillMaterialWarning,FIELD_LIMIT} from './engine.js'
+import {drillPreview,FIELD_LIMIT} from './engine.js'
 import {ORDER_BOOK} from './orders.js'
-import {gradeOf, QUALITIES} from './quality.js'
-import {veteranLevel} from './training.js'
+import {gradeOf} from './quality.js'
 
 const props = defineProps({game:Object})
-const emit = defineEmits(['drill','champion','lock'])
+const emit = defineEmits(['drill','champion','lock','forget'])
 const selected = ref(''), hover = ref(''), drag = ref(null)
 const chosen = computed(()=>props.game.allies.find(u=>u.id===selected.value))
-const staged = computed(()=>drillPreview(props.game,selected.value,hover.value))
-const materialWarning = computed(()=>drillMaterialWarning(props.game,selected.value,hover.value))
+const lifted = computed(()=>drag.value?.moving && props.game.allies.find(u=>u.id===drag.value.id))
+const staged = computed(()=>lifted.value && drillPreview(props.game,lifted.value.id,hover.value))
 const members = computed(()=>props.game.allies.filter(u=>u.hp>0))
-const milestones = ['8经验后，K计分可发动御驾亲征','15经验后，每三次行动发动将威','已习得将威 · K计分可亲征']
+const milestones = [CAPTAIN.marchXp+'经验后，K计分并受令可亲征',CAPTAIN.valorXp+'经验后，每受一令可用一次将威','受令可用将威 · K计分并受令可亲征']
 const title = u=>jobOf(u).name
 watch(()=>[props.game.wave, members.value.some(u=>u.id===selected.value)],()=>{ if(!chosen.value) selected.value='' })
 function pointed(e) { return document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-soldier]')?.dataset.soldier || '' }
+let tracking
 function down(e,id) {
   if (!e.isPrimary || e.button!==0) return
   drag.value={id,pointer:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,moving:false,
     touch:e.pointerType==='touch',grip:{width:64,height:72,x:.5,y:.56}}
+  tracking?.abort()
+  tracking=new AbortController()
+  const options={signal:tracking.signal}
+  window.addEventListener('pointermove',move,options)
+  window.addEventListener('pointerup',up,options)
+  window.addEventListener('pointercancel',cancel,options)
+  window.addEventListener('blur',cancel,options)
   e.currentTarget.setPointerCapture(e.pointerId)
 }
 function move(e) {
   const d=drag.value
   if(!d || d.pointer!==e.pointerId || Math.hypot(e.clientX-d.startX,e.clientY-d.startY)<5 && !d.moving) return
   d.moving=true; d.x=e.clientX; d.y=e.clientY
-  selected.value=d.id
   hover.value=pointed(e)
 }
-function cancel() { drag.value=null; hover.value='' }
+function cancel() { tracking?.abort(); drag.value=null; hover.value='' }
+onBeforeUnmount(cancel)
 function up(e) {
   const d=drag.value
   if (!d || d.pointer!==e.pointerId) return
@@ -50,31 +58,31 @@ function up(e) {
 </script>
 <template>
   <section class="squad-line" aria-label="整编兵位" v-if="members.length || game.champion">
-    <DraggedSoldier v-if="drag?.moving && chosen" :unit="chosen" :drag="drag"
-      :hint="chosen.locked?'已锁定':staged?.kind==='ascend'?'松手融合 · '+QUALITIES[staged.grade].name:staged?'松手传授 · +'+staged.xp+'经验':''"/>
+    <DraggedSoldier v-if="lifted" :unit="lifted" :drag="drag"
+      :hint="lifted.locked?'已锁定':staged?staged.text+' · 松手预览':''"/>
     <div class="squad-slots">
       <button v-for="u in members" :key="u.id" type="button" class="squad-token key-face" :data-soldier="u.id" :data-lifted="drag?.moving && drag.id===u.id" :data-chosen="selected===u.id" :data-over="hover===u.id && staged ? 'yes':''" :style="{'--ink':u.color}"
         :aria-pressed="selected===u.id" :aria-label="displayName(u)+'，'+title(u)+'，'+u.level+'星，'+gradeOf(u).name+(u.locked?'，已锁定，':'，')+(u.trainingXp||0)+'经验'"
-        :title="displayName(u)+' · '+gradeOf(u).name+(u.locked?' · 已锁定':'')+' · '+jobOf(u).text" @pointerdown="down($event,u.id)" @pointermove="move" @pointerup="up" @pointercancel="cancel" @lostpointercapture="cancel" @keydown.esc="cancel" @click="e=>{if(e.detail===0) selected=u.id}">
+        :title="displayName(u)+' · '+gradeOf(u).name+(u.locked?' · 已锁定':'')+' · '+jobOf(u).text" @pointerdown="down($event,u.id)" @keydown.esc="cancel" @click="e=>{if(e.detail===0) selected=u.id}">
         <PixelSprite v-bind="getSpriteFrame(u)"/>
         <i v-if="u.locked" class="soldier-padlock" aria-hidden="true"></i><span><strong>{{ u.id===game.champion?.unitId?'♛ ':'' }}{{ displayName(u) }}</strong><small>{{ title(u) }} · {{ u.suit }}{{ u.rank }} · {{ '★'.repeat(u.level) }}</small></span>
       </button>
       <i v-for="n in Math.max(0,FIELD_LIMIT-members.length)" :key="'slot'+n" class="vacancy" aria-hidden="true">◇</i>
     </div>
     <div class="squad-instruction" aria-live="polite">
-      <b v-if="staged">{{ staged.text }} · 松手完成</b>
-      <template v-else-if="chosen">
-        <strong>{{ displayName(chosen) }} · {{ gradeOf(chosen).name }} · 历练{{ veteranLevel(chosen.trainingXp) }}阶 · {{ chosen.trainingXp || 0 }}经验</strong>
-        <small v-if="chosen.id===game.champion?.unitId">{{ milestones[chosen.trainingXp<8?0:chosen.trainingXp<15?1:2] }}</small>
-        <button class="key-ink" :disabled="game.champion?.unitId===chosen.id" @click="emit('champion',chosen.id)">{{ game.champion?.unitId===chosen.id ? championProgress(game.champion) : '立为主将' }}</button>
-        <button class="lock-unit key-tab" :aria-pressed="chosen.locked" @click="emit('lock',chosen.id)">{{ chosen.locked?'已锁定 · 解锁':'锁定此兵' }}</button>
-        <small v-if="!chosen.locked">作为副手会被消耗，原品质不会转移；升星继承80%基础属性，请在工坊核对材料。</small>
-        <select class="key-select" v-if="members.length>1 && !chosen.locked" aria-label="消耗此兵并选择接收者" :value="''" @change="e=>{emit('drill',chosen.id,e.target.value);selected=e.target.value;e.target.value=''}"><option value="" disabled>消耗此兵，选择接收者…</option><option v-for="u in members.filter(m=>m.id!==chosen.id)" :key="u.id" :value="u.id">{{ drillPreview(game,chosen.id,u.id)?.text }}</option></select>
+      <template v-if="chosen">
+        <small v-if="chosen.id===game.champion?.unitId">{{ milestones[chosen.trainingXp<CAPTAIN.marchXp?0:chosen.trainingXp<CAPTAIN.valorXp?1:2] }}</small>
+        <small v-if="!chosen.locked">选择接收者后可预览融合经验、属性与材料消耗。</small>
+        <details v-if="members.length>1 && !chosen.locked" class="bench-receivers">
+          <summary class="key-disclosure">消耗此兵 · 选择接收者</summary>
+          <button v-for="u in members.filter(m=>m.id!==chosen.id)" :key="u.id" class="key-ink" :disabled="!drillPreview(game,chosen.id,u.id)"
+            :title="drillPreview(game,chosen.id,u.id)?.text" @click="emit('drill',chosen.id,u.id)">{{ displayName(u) }} · #{{ u.id.split('-').pop() }}</button>
+        </details>
       </template>
       <span v-else-if="game.champion">主将 {{ game.champion.pattern ? ORDER_BOOK[game.champion.pattern].name : game.champion.slot }} · {{ game.champion.xp }}经验 · {{ game.champion.unitId ? championProgress(game.champion) : (game.champion.pattern?'再打此牌型即可归队':'让本命牌计分可归队') }}</span>
       <span v-else>拖副手给目标传授经验与职业传承技；两名传说可融合为神话 · 点兵可锁定或立主将</span>
     </div>
-    <MergeWarning v-if="materialWarning" compact :warning="materialWarning"/>
+    <SoldierSheet :game="game" v-if="chosen" :unit="chosen" :champion="game.champion" @forget="(...args)=>emit('forget',...args)" @lock="id=>emit('lock',id)" @champion="id=>emit('champion',id)"/>
   </section>
 </template>
 <style scoped>

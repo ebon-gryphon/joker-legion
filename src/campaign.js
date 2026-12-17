@@ -1,20 +1,23 @@
+import {emptyBranches} from './orderBranches.js'
 import {applyInheritance,newRunId,openingLines} from './legacyRun.js'
 import {waveInfo,finalWave} from './endless.js'
 import { DOCTRINES, PRINTS_PER_WAVE, HANDS_PER_WAVE, JOKER_BY_ID, WAVES, FIELD_LIMIT } from './campaignRules.js'
-import { DIFFICULTIES, SILENT_BOUNTY } from './tactics.js'
+import { DIFFICULTIES, SILENT_BOUNTY, commitFormation } from './tactics.js'
+import { prepareValor } from './captainOrders.js'
+import { bellPlan, deployWings } from './wingRaid.js'
 import { ORDER_BOOK, REGIMENTS } from './orders.js'
 import { seedNumber, emptyTacticsReport, emptyWaveReport, log, effect, gainGold, copies, restoreBase, trigger, slotOf, faceOf } from './gameState.js'
-import { replenish } from './deck.js'
+import { replenish, waveDiscards } from './deck.js'
 import { makeSchedule, spawnEnemies } from './waveSchedule.js'
 import { performerOf } from './performers.js'
-import { scoutRead, FEINT } from './battlePlans.js'
+import { scoutRead, FEINT, settleConvoy } from './battlePlans.js'
 import { restedSoldier } from './standingArmy.js'
 import { grantExperience, advanceChampion } from './training.js'
 import { refreshShop } from './fieldShop.js'
-import { DETACHMENTS } from './recruitment.js'
-import { addUnit, recruitIdentity, arrangeCamp, muster } from './campArmy.js'
+import { arrangeCamp, deliverEnlistments } from './campArmy.js'
 import { applyOpeningItems } from './itemEffects.js'
 import { initializeCombatStats, beginCombatStats, finishCombatStats } from './combatStats.js'
+import {expireRescue} from './bookRescue.js'
 import {ECONOMY_VERSION,ECONOMY_CONFIG,gainCrystals,waveCrystalIncome} from './economy.js'
 import {createRewardShelf} from './waveRewards.js'
 import {emptyWaveBonuses,advanceRewardBonuses} from './rewardModifiers.js'
@@ -35,9 +38,9 @@ export function createGame({ seed = 'JOKER-LEGION', doctrine = 'iron', difficult
     economyVersion:ECONOMY_VERSION,crystals:0,crystalIncomeWave:0,lastSettlement:null,finalWaveCleared:false,
     rewardState:{wave:0,claimedId:null},waveBonuses:{next:emptyWaveBonuses(),active:emptyWaveBonuses()},printsBudget:PRINTS_PER_WAVE,
     version: 1, campaignLength:WAVES.length, reserves: [], casualties: [], victorySeen: false, lastField: [], squadRules: 1, champion: null, royalMarch: false, orderRules: 3, discoveredHands: [], cardEdits: {}, printsLeft: PRINTS_PER_WAVE, orderTarget: null, trainedHere: false,
-    handLevels: Object.fromEntries(Object.keys(ORDER_BOOK).map(key => [key, 1])), seed: String(seed), rng: seedNumber(seed), sequence: 0, doctrine: selected.id,
+    handBranches:emptyBranches(), handLevels: Object.fromEntries(Object.keys(ORDER_BOOK).map(key => [key, 1])), seed: String(seed), rng: seedNumber(seed), sequence: 0, doctrine: selected.id,
     difficulty: mode, formation: 'guard', tacticsReport: emptyTacticsReport(), waveReport: emptyWaveReport(),
-    phase: 'ready', preparedScore:0, bellReady:false, handsLeft: HANDS_PER_WAVE, handsBought: 0, paidHandsLeft: 0, legacyFieldSize: 0, trickUsed:false, palmedCard:null, keptCardId:null, convoyTaken: null, feint: null, wave: 1, waveTime: 0, time: 0, accumulator: 0,
+    talentVersion:1, pendingRecruit:null, phase: 'ready', preparedScore:0, bellReady:false, handsLeft: HANDS_PER_WAVE, handsBought: 0, paidHandsLeft: 0, legacyFieldSize: 0, trickUsed:false, palmedCard:null, keptCardId:null, convoyTaken: null, feint: null, wave: 1, waveTime: 0, time: 0, accumulator: 0,
     baseHp: castle, maxBaseHp: castle, gold: 8, energy: 16, maxEnergy: 16,
     energyRegen: 0, reserveUsed: false, promotions: 0, fusions: 0, fusionUses: {}, selected: [], hand: [], deck: [], allies: [], enemies: [],
     jokers: [{ ...JOKER_BY_ID[selected.joker], triggers: 0, flash: 0 }],
@@ -59,7 +62,7 @@ export function createGame({ seed = 'JOKER-LEGION', doctrine = 'iron', difficult
 }
 
 export function beginBattle(game) {
-  if (game.phase !== 'ready' || !game.allies.length) return false
+  if (game.phase !== 'ready' || game.pendingRecruit || !game.allies.length) return false
   if (game.feint) {
     const { fielded, target } = scoutRead(game)
     if (game.gold >= FEINT.stake && fielded.length >= 2 && fielded.includes(game.feint.flag)) {
@@ -72,14 +75,19 @@ export function beginBattle(game) {
     }
   }
   game.selected = []
+  const bell=bellPlan(game)
+  if (bell) game.tacticsReport.bellFlank={...bell,ids:[]}
   game.phase = 'battle'
   beginCombatStats(game)
+  commitFormation(game)
+  prepareValor(game)
   const shield = 3 * copies(game,'ward-pin')
   if (shield) {
     for (const ally of game.allies) ally.shield += shield
     trigger(game,'ward-pin','全军护盾 +'+shield)
   }
   spawnEnemies(game)
+  deployWings(game)
   applyOpeningItems(game)
   log(game, `${waveInfo(game).name} · 全军入场 · 军团自动交战`, 'danger')
   return true
@@ -87,6 +95,9 @@ export function beginBattle(game) {
 
 export function endWave(game) {
   if (game.phase !== 'battle') return
+  // A forced settlement can retain the outgoing field until the next battle.
+  for (const enemy of game.enemies) delete enemy.lanternPending
+  settleConvoy(game, { cleared:true })
   const captain = game.allies.find(unit => unit.id === game.champion?.unitId && unit.hp > 0)
   if (captain) advanceChampion(game,captain)
 
@@ -143,6 +154,7 @@ export function retireEndless(game) {
 }
 
 export function regroupArmy(game) {
+  expireRescue(game.combatLedger)
   game.allies = [...game.allies.filter(u => u.echoUntil == null).map(restedSoldier), ...game.casualties]
   game.casualties = []
   for (const unit of game.allies) grantExperience(game,unit,1)
@@ -179,7 +191,7 @@ export function nextWave(game) {
   game.waveKills = 0
   game.waveSpawned = 0
   game.battleId++
-  game.discards = game.maxDiscards + (game.bonusDiscard || 0) + game.waveBonuses.active.discards + copies(game,'supply-satchel')
+  game.discards = waveDiscards(game,game.waveBonuses.active)
   game.bonusDiscard=0
   game.energy = game.maxEnergy
   game.deployCooldown = 0
@@ -202,15 +214,7 @@ export function nextWave(game) {
     const index = game.deck.findIndex(c => slotOf(c) === game.champion.slot)
     if (index >= 0) [game.hand[7],game.deck[index]] = [game.deck[index],game.hand[7]]
   }
-  for(const pattern of game.waveBonuses.active.enlistPatterns) {
-    const face = DETACHMENTS[pattern].members[0]
-    const identity = {...recruitIdentity(face,1,'enlist'),pattern}
-    const plan = muster(game,identity)
-    if (plan.trainer) grantExperience(game,plan.trainer,plan.xp)
-    else addUnit(game,face.type,'ally',1,{identity})
-    arrangeCamp(game)
-  }
-  game.waveBonuses.active.enlistPatterns=[]
+  deliverEnlistments(game)
   game.rewardChosen = false
   game.orderTarget = null
   game.trainedHere = false

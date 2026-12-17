@@ -114,7 +114,7 @@ async function main() {
   await mkdir(dirname(destination), { recursive: true })
   await writeFile(destination, html, 'utf8')
   const size = (Buffer.byteLength(html) / 1024 / 1024).toFixed(1)
-  console.log(`离线试玩已生成：${destination}\n${PERFORMERS.length} 位可玩小丑、52 张牌绘、7 套品质军装、12 种征兵牌型、66 对职业融合、十二波远征与无尽挑战、双首领和行为型敌军、${JOKERS.length} 种商店物品、战场及三段配乐已内联 · ${size} MiB · 双击 HTML 即可开始，无需联网或启动服务器。`)
+  console.log(`离线试玩已生成：${destination}\n${PERFORMERS.length} 位可玩小丑、52 张牌绘、7 套品质军装、12 种征兵牌型、66 对职业融合、十二波远征与无尽挑战、双首领和行为型敌军、${JOKERS.length} 种商店物品、战场及${Object.keys(SCORE_LEVELS).length} 段配乐已内联 · ${size} MiB · 双击 HTML 即可开始，无需联网或启动服务器。`)
 }
 
 main().catch(error => {

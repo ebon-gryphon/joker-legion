@@ -1,17 +1,31 @@
+import {snipeOrder} from './orderBranchCombat.js'
+import {braceLifeline} from './lifeline.js'
+import {displayName} from './soldierIdentity.js'
+import {rescueOnInjury} from './bookRescue.js'
+import {redEchoOnInjury} from './redEcho.js'
+import {ironBannerOnInjury} from './ironBanner.js'
+import {applyTalents} from './talentCombat.js'
 import {addUnit} from './campArmy.js'
 import {protector,specialEnemy,recordEnemy,ENEMY_RULES} from './enemyBehavior.js'
 import { effect, owns, trigger, clamp, log, distance, copies } from './gameState.js'
 import { restedSoldier } from './standingArmy.js'
-import { applyFallenItems } from './itemEffects.js'
-import { FIELD_LIMIT, MAX_ENEMIES, OLD_FIELD_LIMIT } from './campaignRules.js'
+import { applyFallenItems, receivedHealing } from './itemEffects.js'
+import { FIELD_LIMIT, MAX_ENEMIES, OLD_FIELD_LIMIT, HEART_ENGINE } from './campaignRules.js'
 import { isBoss } from './bossRules.js'
+import {resolveBlast,rallyOnInjury} from './escort.js'
 import { recordHealing, recordDamage, recordDeath, recordItemEvent } from './combatStats.js'
 import {heartOathMultiplier,recordBuildPassiveEvent} from './buildPassives.js'
 import { recordBellEvent } from './playerLife.js'
 
+export function grailTargets(game, unit) {
+  // Stable sort on a copy keeps encounter order on ties and never reorders enemy turns.
+  return game.enemies.filter(enemy=>enemy.hp>0)
+    .sort((a,b)=>distance(a,unit)-distance(b,unit)).slice(0,HEART_ENGINE.targets)
+}
+
 export function healUnit(game, unit, amount, delay = 0, source = null) {
   if (unit.hp <= 0) return 0
-  if (unit.side === 'ally') amount *= 1 + copies(game,'healer-brooch') * .02
+  amount = receivedHealing(game,unit,amount)
   const unboosted=amount,multiplier=heartOathMultiplier(game,source),missing=unit.maxHp-unit.hp
   amount*=multiplier
   const restored = Math.min(unit.maxHp - unit.hp, amount)
@@ -26,29 +40,33 @@ export function healUnit(game, unit, amount, delay = 0, source = null) {
   effect(game, 'heal', unit.x, unit.y - 38, `+${Math.round(restored)}`, '#80d9b0', { life: .9+delay, maxLife: .9 })
   if (owns(game, 'heart-engine')) {
     let budget = 4
-    while (game.healedCharge >= 70 && budget-- > 0) {
-      game.healedCharge -= 70
-      trigger(game, 'heart-engine', '治疗共鸣 · 全场 15 伤害')
+    while (game.healedCharge >= HEART_ENGINE.threshold && budget-- > 0) {
+      game.healedCharge -= HEART_ENGINE.threshold
+      const targets=grailTargets(game,unit)
+      trigger(game, 'heart-engine', targets.length ? '荆棘共鸣 · 命中 '+targets.length+' 人' : '荆棘共鸣 · 无目标')
       let damage=0,shieldDamage=0
-      const targetIds=game.enemies.filter(enemy=>enemy.hp>0).map(enemy=>enemy.id)
-      for (const enemy of game.enemies) {
+      const targetIds=targets.map(enemy=>enemy.id)
+      for (const enemy of targets) {
         const shield=enemy.shield || 0
-        damage+=damageUnit(game, enemy, 15, 0, {system:'heart-engine',label:'荆棘圣杯'})
+        damage+=damageUnit(game, enemy, HEART_ENGINE.damage, 0, {system:'heart-engine',label:'荆棘圣杯'})
         shieldDamage+=shield-(enemy.shield || 0)
       }
       recordItemEvent(game,{id:'heart-engine',quantity:copies(game,'heart-engine'),triggered:true,effective:damage>0 || shieldDamage>0,
-        reason:!targetIds.length?'有效治疗达到70，但当前没有存活敌军。':damage>0?'有效治疗达到70，按敌军实际生命损失结算伤害。':'本次伤害被敌方护盾吸收。',
+        reason:!targets.length?'有效治疗达标，当前没有存活敌军。':`${displayName(unit)}受疗，圣杯命中最近 ${targets.length} 人。`+(damage>0?'按实际生命损失计伤。':'伤害均被护盾吸收。'),
         effects:{damage,shieldDamage,targets:targetIds.length}},
         {orderOrdinal:game.phase==='ready'?game.stats.deploys:null,targetIds})
-      effect(game, 'burst', 500, 235, '荆棘共鸣', '#ef778b')
+      if(targets.length)effect(game, 'burst', unit.x, unit.y, '荆棘共鸣', '#ef778b')
     }
-  } else game.healedCharge = Math.min(69, game.healedCharge)
+  } else game.healedCharge = Math.min(HEART_ENGINE.threshold-1, game.healedCharge)
   return restored
 }
 
 export function damageUnit(game, unit, amount, delay = 0, source = null) {
   if (unit.hp <= 0) return 0
   if (unit.side === 'enemy' && isBoss(unit.type)) amount *= 1 + copies(game,'boss-hunter') * .03
+  const snipe=snipeOrder(game,source,unit)
+  const unboosted=amount
+  if(snipe)amount*=1+snipe.value/100
   const flag=protector(game,unit)
   if(flag){
     const hpAndShield=unit.hp+(unit.shield || 0)
@@ -65,8 +83,16 @@ export function damageUnit(game, unit, amount, delay = 0, source = null) {
   const blocked = Math.min(unit.shield || 0, amount)
   unit.shield = Math.max(0, (unit.shield || 0) - blocked)
   const ward = unit.royalWard && amount > blocked && unit.hp - amount + blocked <= unit.maxHp*.3
-  const rescue = unit.side === 'ally' && unit.lifeline && amount - blocked >= unit.hp
+  const lethal = amount - blocked >= unit.hp
+  const rescue = unit.side === 'ally' && unit.lifeline && lethal
   const dealt = Math.min(rescue || ward ? Math.max(0,unit.hp-1) : unit.hp, amount - blocked)
+  if(snipe && blocked+dealt>0){
+    const normal=unboosted*(flag?1-ENEMY_RULES.guard:1)
+    const normalBlocked=Math.min(normal,(unit.shield || 0)+blocked)
+    snipe.hits++
+    snipe.blocked+=Math.max(0,blocked-normalBlocked)
+    snipe.damage+=Math.max(0,dealt-Math.min(unit.hp,normal-normalBlocked))
+  }
   if(hunted){
     const effectiveCap=unit.hp-(ward || rescue?1:0)+(unit.shield || 0)+blocked
     recordEnemy(game,'bonus',source,{target:unit.id,name:unit.name,amount:Math.max(0,dealt+blocked-Math.min(effectiveCap,baseHit))})
@@ -85,12 +111,30 @@ export function damageUnit(game, unit, amount, delay = 0, source = null) {
   unit.impactAt = game.time + delay
   if (unit.side === 'enemy') game.stats.damage += dealt
   if (dealt > 0) effect(game, 'damage', unit.x, unit.y - 33, `${Math.round(dealt)}`, unit.side === 'enemy' ? '#e5c995' : '#ef778b', { life:.65+delay, maxLife:.65, target:unit.id, amount:dealt })
+  if (dealt>0 && !lethal) {
+    // Test the injured HP before immediate healing. This shield only absorbs
+    // later hits, never the hit which triggered it.
+    if (unit.lifeline) {
+      const fromX=unit.x
+      const shield=braceLifeline(game,unit)
+      if (shield) {
+        effect(game,'lifeline',fromX,unit.y,'收绳','#c9dea0',{toX:unit.x,life:.45,maxLife:.45})
+        log(game,'活扣收绳 · '+displayName(unit)+' 护盾 +'+shield+'，仍可脱身','good')
+      }
+    }
+    rescueOnInjury(game,unit,source,healUnit)
+    redEchoOnInjury(game,unit,delay,healUnit)
+    ironBannerOnInjury(game,unit,delay,healUnit)
+    rallyOnInjury(game,unit,delay,healUnit)
+  }
   if (ward) {
     delete unit.royalWard
     healUnit(game,unit,Math.ceil(unit.maxHp*.3),delay,{system:'royal-ward',label:'赤誓回生'})
     effect(game,'burst',unit.x,unit.y,'赤誓回生','#f5a4ad')
   } else if (rescue) {
     delete unit.lifeline
+    const rope=game.tacticsReport.lifeline ??= {unitId:unit.id,shield:0,retreat:0}
+    rope.saved=true
     const fromX = unit.x
     const rear = game.allies.reduce((x, ally) => ally.hp > 0 ? Math.min(x,ally.x) : x, fromX)
     unit.x = clamp(Math.min(fromX-100,rear-28),60,950)
@@ -98,8 +142,9 @@ export function damageUnit(game, unit, amount, delay = 0, source = null) {
     unit.motion = unit.aim = null
     unit.cooldown = Math.max(.45,unit.cooldown)
     effect(game,'lifeline',fromX,unit.y,'脱身','#c9dea0',{ toX:unit.x, life:.62, maxLife:.62 })
-    log(game,'活扣拉回' + unit.name + ' · 保住 1 点生命','good')
+    log(game,'活扣拉回' + displayName(unit) + ' · 保住 1 点生命','good')
   }
+  if(dealt>0 && unit.side==='ally' && !unit.talentHit)applyTalents(game,unit,source,'hit',{damageUnit,healUnit})
   return dealt
 }
 
@@ -166,15 +211,17 @@ export function settleDeaths(game) {
             const ally = nearest(unit, game.allies)
             if (ally) {
               trigger(game, 'blood-pact', '生命 +10 · 护盾 +12')
-              healUnit(game, ally, 10, 0, {system:'blood-pact',label:'谢幕献礼'})
+              const healed=healUnit(game, ally, 10, 0, {system:'blood-pact',label:'谢幕献礼'})
               ally.shield += 12
+              recordItemEvent(game,{id:'blood-pact',quantity:1,triggered:true,effective:true,
+                reason:'阵亡献礼，支援最近的友军。',effects:{healed,shield:12,targets:1}},{targetIds:[ally.id]})
             }
           }
           if (owns(game, 'last-laugh')) {
             const targets = game.enemies.filter(enemy => distance(unit, enemy) <= 125)
             if (targets.length) {
               trigger(game, 'last-laugh', `谢幕爆炸 · 命中 ${targets.length} 人`)
-              for (const enemy of targets) damageUnit(game, enemy, 24, 0, {system:'last-laugh',label:'最后的笑声'})
+              resolveBlast(game,targets,24,0,damageUnit,'友军阵亡，触发谢幕爆炸。')
               effect(game, 'burst', unit.x, unit.y, '谢幕', '#be9fee')
             }
           }

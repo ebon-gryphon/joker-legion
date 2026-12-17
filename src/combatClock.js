@@ -1,8 +1,9 @@
+import {resolveBookArrows} from './orderBranchCombat.js'
 import {waveInfo} from './endless.js'
 import { CAMP_AREA } from './formation.js'
 import { bossStep, unitStep } from './combatActions.js'
 import { log, effect, clamp } from './gameState.js'
-import { settleDeaths } from './combatHealth.js'
+import { damageUnit,settleDeaths } from './combatHealth.js'
 import { WAVES, STEP } from './campaignRules.js'
 import { resolvePreparedTactics, settleFeint } from './battlePlans.js'
 import { endWave, regroupArmy } from './campaign.js'
@@ -43,6 +44,7 @@ function advanceCombat(game, dt, onAction) {
       effect(game,'burst',expired.x,expired.y,'镜消','#c9a7e9')
     }
   }
+  resolveBookArrows(game,damageUnit)
   bossStep(game, dt, onAction)
   for (const unit of game.allies) unitStep(game, unit, dt, onAction)
   for (const unit of game.enemies) {if(game.lifeFailed)break;unitStep(game,unit,dt,onAction)}

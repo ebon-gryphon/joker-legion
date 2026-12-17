@@ -92,7 +92,7 @@ test('unclaimed rewards block every merchant mutation and availability is a pure
 
 test('hand research retains its gold price and cannot spend crystals as a substitute',()=>{
  const game=shop();game.gold=5;game.crystals=0
- assert.ok(trainOrder(game,'pair'));assert.equal(game.gold,0);assert.equal(game.crystals,0);assert.equal(game.handLevels.pair,2)
+ assert.ok(trainOrder(game,'pair','rescue'));assert.equal(game.gold,0);assert.equal(game.crystals,0);assert.equal(game.handLevels.pair,2)
  game.trainedHere=false;game.gold=4;game.crystals=100
  const before=clone(game);assert.equal(trainOrder(game,'high'),false);assert.deepEqual(game,before)
 })

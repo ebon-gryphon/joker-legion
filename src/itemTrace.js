@@ -1,14 +1,27 @@
+import {escortTrace} from './escort.js'
 import { copies } from './gameState.js'
-import { JOKER_BY_ID } from './campaignRules.js'
+import { HEART_ENGINE, IRON_BANNER, JOKER_BY_ID, RED_ECHO_HEAL } from './campaignRules.js'
 import { lifeItemPreview } from './playerLife.js'
 
 export const DEMO_ITEM_IDS=['score-chalk','pair-ink','third-act','iron-banner','red-echo','heart-engine']
 const countSuit=(cards,suits)=>cards.filter(card=>suits.includes(card.suit)).length
 const hasPair=cards=>new Set(cards.map(card=>card.rank)).size<cards.length
 
-// This is the same list used by scoreItemChips, not a second scoring formula.
-export function scoreContributionRows(game,scoring,key,containsPair=hasPair(scoring)) {
-  const rules=[
+const DIAMOND_LIMIT=3
+export const diamondGold=scoring=>Math.min(DIAMOND_LIMIT,countSuit(scoring,'♦'))
+
+export function diamondTrace(scoring) {
+  const gold=diamondGold(scoring)
+  const faces=scoring.filter(c=>c.suit==='♦').map(c=>c.suit+c.rank)
+  return {id:'diamond-bank',label:JOKER_BY_ID['diamond-bank'].name,phase:'afterOrder',quantity:1,
+    condition:`每张计分方片给 1 金币，每手最多 ${DIAMOND_LIMIT} 金币。`,
+    eligible:gold>0,applied:gold>0,potential:{gold},actual:null,
+    reason:gold ? faces.join(' ')+' · 金币 +'+gold+(faces.length>gold?'（已封顶）':'')
+      : '没有方片参与计分，随打的方片不给金币。'}
+}
+
+function scoreRules(scoring,key,containsPair) {
+  return [
     {id:'score-chalk',units:1,perLayer:2,condition:'每手生效'},
     {id:'red-thread',units:countSuit(scoring,['♥','♦']),perLayer:1,condition:'每张计分红桃或方片'},
     {id:'black-wax',units:countSuit(scoring,['♠','♣']),perLayer:1,condition:'每张计分黑桃或梅花'},
@@ -17,7 +30,12 @@ export function scoreContributionRows(game,scoring,key,containsPair=hasPair(scor
     {id:'score-ticket',units:1,perLayer:10,condition:'成功出牌时自动使用一张',consumable:true},
     {id:'pair-ink',units:Number(containsPair),perLayer:3,condition:'最高牌型中含同点数组合'},
   ]
-  return rules.filter(rule=>copies(game,rule.id)>0).map(rule=>{
+}
+export const CHIP_ITEMS=scoreRules([],null,false).map(rule=>rule.id)
+
+// This is the same list used by scoreItemChips, not a second scoring formula.
+export function scoreContributionRows(game,scoring,key,containsPair=hasPair(scoring)) {
+  return scoreRules(scoring,key,containsPair).filter(rule=>copies(game,rule.id)>0).map(rule=>{
     const quantity=copies(game,rule.id),usedQuantity=rule.consumable?Math.min(1,quantity):quantity
     const delta=usedQuantity*rule.units*rule.perLayer
     return {id:rule.id,label:JOKER_BY_ID[rule.id].name,quantity,usedQuantity,units:rule.units,perLayer:rule.perLayer,
@@ -26,11 +44,13 @@ export function scoreContributionRows(game,scoring,key,containsPair=hasPair(scor
   })
 }
 
-export function itemTrace(game,plan,{scoring=[]}={}) {
+export function itemTrace(game,plan,{scoring=[],cards=scoring,mode='preview'}={}) {
   const chipRows=scoreContributionRows(game,scoring,plan.key,plan.containsPair)
   const ordinal=(game.stats?.deploys || 0)+1
   const hearts=countSuit(scoring,['♥']),army=(game.allies || []).filter(unit=>unit.hp>0)
   const life=lifeItemPreview(game,{scoring,containsFlush:plan.containsFlush})
+  // Explain misses in preview. Only an actual payout gets a gold receipt.
+  const bank=copies(game,'diamond-bank') && (mode==='preview' || diamondGold(scoring))
   return DEMO_ITEM_IDS.map(id=>{
     const quantity=copies(game,id),label=JOKER_BY_ID[id].name
     let row={id,label,quantity,phase:'afterOrder',eligible:false,applied:false,reason:'尚未持有这件道具。',condition:'',potential:{}}
@@ -42,23 +62,33 @@ export function itemTrace(game,plan,{scoring=[]}={}) {
       const withoutEcho=Math.max(1,plan.returning?game.champion?.level || 1:1,plan.royalOrder?3:1)
       row={...row,phase:'muster',condition:'全局每第三次成功出牌',counter:{ordinal,period:3,until:eligible?0:3-ordinal%3},eligible,
         potential:{starGain:eligible?Math.max(0,star-withoutEcho):0},
-        reason:!eligible?'这是本局第 '+ordinal+' 手，还未到第三手触发位。':plan.waiting?'本手领队将升星；若进入候补，星级也会保留。':!plan.actualUnits?'当前满编，升星带来的价值进入本手转训经验，不能当作新兵入阵。':star>=3?'已到三星上限，额外升星可能不再增加星级。':'本手领队升星，最高三星。'}
+        reason:!eligible?'这是本局第 '+ordinal+' 手，还未到第三手触发位。':star<=withoutEcho?'已有返场星级或皇家密令，本手不额外升星。':!plan.actualUnits?'本手新兵升星，融合时按升星后的材料结算，集训时计入经验。'+(plan.waiting?'进入候补也保留星级。':''):'本手领队升星，最高三星。'}
     } else if (id==='iron-banner') {
-      const eligible=!!plan.containsPair,front=army.filter(unit=>unit.type==='knight')
-      row={...row,condition:'最高牌型含同点数组合',eligible,potential:{shield:eligible&&(plan.actualUnits>0 || plan.trainingXp>0)?24:0,healed:eligible?front.length*18:0},
-        reason:!eligible?'本手没有同点数组合，旗手不触发。':plan.waiting?'领队进入候补，没有阵上的领队护盾接收者；仍会尝试治疗在场铁卫。':!front.length?'领队或转训接收者可获盾；没有在场铁卫时，治疗没有目标。':front.every(unit=>unit.hp>=unit.maxHp)?'符合触发条件；在场铁卫满血时，有效治疗为 0。':'领队或转训接收者获盾，在场受伤铁卫实际恢复生命。'}
+      const eligible=!!plan.containsPair
+      const front=[...army,...(plan.recruits || [])].filter(unit=>unit.type==='knight' && unit.echoUntil==null && !unit.dead)
+      const injured=front.filter(unit=>unit.hp<unit.maxHp)
+      const remaining=front.length-injured.length
+      row={...row,condition:`牌型含对子时，领队或集训者获 ${IRON_BANNER.shield} 护盾，铁卫各恢复 ${IRON_BANNER.heal} 生命。`,
+        eligible,potential:{shield:eligible&&(plan.actualUnits>0 || plan.trainingXp>0)?IRON_BANNER.shield:0,healed:eligible?injured.length*IRON_BANNER.heal:0},
+        reason:!eligible?'本手没有同点数组合，旗手不触发。':
+          (!plan.actualUnits?'融合或候补不授盾，按安置后的在阵铁卫结算。':'')+
+          (!front.length?'当前无在阵铁卫。':'')+
+          (injured.length?`${injured.length} 名伤兵各恢复 ${IRON_BANNER.heal} 生命。`:'')+
+          (remaining?plan.bannerCardId?`改点牌参与计分，${remaining} 名满血铁卫本波受伤存活后各恢复 ${IRON_BANNER.heal} 生命，限一次。`:
+            '满血铁卫即时有效治疗为 0。鬼手改点牌参与计分时可留到本波交战。':'')}
     } else if (id==='red-echo') {
-      row={...row,condition:'每张计分红心治疗友军；每波首次至少两张计分红心恢复 1 点生命',eligible:hearts>0,
-        potential:{healed:hearts*16,lifeHealed:life.redEchoLife.restored},life:life.redEchoLife,
+      row={...row,condition:`每张计分红心治疗友军 ${RED_ECHO_HEAL} 点，满血留到本波交战。每波首次至少两张计分红心恢复 1 点玩家生命。`,eligible:hearts>0,
+        potential:{healed:hearts*RED_ECHO_HEAL,lifeHealed:life.redEchoLife.restored},life:life.redEchoLife,
         reason:!hearts?'没有红心参与计分；附带但未计分的红心不触发。':
-          (army.every(unit=>unit.hp>=unit.maxHp)?'红心符合条件，但全员满血时有效治疗为 0。':'每张计分红心尝试治疗最虚弱友军；以实际缺血量为准。')+' '+life.redEchoLife.reason}
+          (army.every(unit=>unit.hp>=unit.maxHp)?`全员满血，当前有效治疗为 0。本波可留 ${hearts} 次，友军受伤存活后每次用一次。`:'优先治疗最虚弱友军，满血后剩余次数留到本波交战。')+' '+life.redEchoLife.reason}
     } else if (id==='heart-engine') {
       const charge=game.healedCharge || 0
-      row={...row,phase:'combat',condition:'累计每 70 点有效治疗，向所有在场敌人造成 15 点伤害',eligible:false,
-        counter:{charge,threshold:70,remaining:Math.max(0,70-charge)},potential:{damagePerTarget:15},
-        reason:'当前有效治疗蓄能 '+Number(charge.toFixed(1))+'/70。满血治疗不积累；实际伤害取决于触发时在场敌人与剩余生命。'}
+      const {threshold,damage}=HEART_ENGINE
+      row={...row,phase:'combat',condition:JOKER_BY_ID[id].description,eligible:false,
+        counter:{charge,threshold,remaining:Math.max(0,threshold-charge)},potential:{damagePerTarget:damage},
+        reason:`当前有效治疗蓄能 ${Number(charge.toFixed(1))}/${threshold}。满血治疗不积累，目标由受疗者位置决定。`}
     }
     if (!quantity) return {...row,eligible:false,applied:false,reason:'尚未持有这件道具。',actual:null}
     return {...row,applied:row.phase==='chips'?row.applied:row.eligible,actual:null}
-  })
+  }).concat(bank ? [diamondTrace(scoring)] : [],escortTrace(game,plan,cards))
 }

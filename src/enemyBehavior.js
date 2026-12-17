@@ -14,6 +14,10 @@ export function protector(game,unit) {
   return game.enemies.find(flag=>flag.type==='banner' && flag!==unit && flag.hp>0 && distance(flag,unit)<=ENEMY_RULES.aura) || null
 }
 const priority=['healer','ranger','mage','knight']
+// A hand preview knows the incoming regiment before the recruit has stats or a position.
+export function pursuedRegiment(team) {
+  return priority.find(type => team.some(unit => unit.type === type))
+}
 export function quarry(allies,hunter={x:960,y:250}) {
   return allies.filter(u=>u.hp>0).sort((a,b)=>priority.indexOf(a.type)-priority.indexOf(b.type) || distance(a,hunter)-distance(b,hunter))[0]
 }

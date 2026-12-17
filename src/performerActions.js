@@ -1,10 +1,12 @@
 import { performerOf } from './performers.js'
+import { lurePlan } from './lure.js'
 import { faceOf, canSelectHand, effect, uid, clamp, log } from './gameState.js'
 import { previewHand } from './handPlan.js'
 import { REGIMENTS } from './orders.js'
 import { issueOrder } from './recruitOrder.js'
 import { shiftedRank } from './deck.js'
-import { FIELD_LIMIT } from './campaignRules.js'
+import { FIELD_LIMIT, MIRROR_SECONDS } from './campaignRules.js'
+import { displayName } from './soldierIdentity.js'
 import { registerArmy } from './combatStats.js'
 
 export function useTrick(game, targetId, step) {
@@ -22,7 +24,7 @@ export function useTrick(game, targetId, step) {
     if (!hand.canDeploy || !Object.hasOwn(REGIMENTS,targetId) || hand.target === targetId ||
         ![...game.allies,...hand.recruits].some(unit => unit.type === targetId)) return false
     if (!issueOrder(game,targetId)) return false
-    text = game.lastDeploy.name + ' · ' + game.lastDeploy.squad
+    text = game.pendingRecruit ? game.pendingRecruit.preview.name+' · 安置新兵后结算复令' : game.lastDeploy.name+' · '+game.lastDeploy.squad
   } else if (hero.id === 'ghost') {
     if (!canSelectHand(game)) return false
     const card = game.hand.find(item => item.id === targetId)
@@ -40,21 +42,28 @@ export function useTrick(game, targetId, step) {
       text = '逃生绳已系在' + unit.name + '身上'
     } else if (hero.id === 'mirror') {
       const unit = game.allies.find(ally => ally.id === targetId && ally.hp > 0)
-      if (!unit || game.allies.length >= FIELD_LIMIT || unit.echoUntil != null) return false
-      const echo = { ...unit, id:uid(game,'echo'), x:clamp(unit.x-14,60,960), y:clamp(unit.y+12,192,326),
-        echoUntil:game.time+6, motion:null, aim:null, impactAt:null, attackTimer:0, hitTimer:0 }
-      delete echo.command
-      game.allies.push(echo)
-      registerArmy(game)
-      effect(game,'summon',echo.x,echo.y,'镜像','#cfb0ff')
-      text = unit.name + '的分身登场 · 6 秒'
+      if (!unit || unit.dead || unit.echoUntil != null) return false
+      const until = game.time + MIRROR_SECONDS
+      if (game.allies.length >= FIELD_LIMIT) {
+        unit.mirrorUntil = until
+        effect(game,'summon',unit.x,unit.y,'镜附','#cfb0ff')
+        text = '镜像附于' + displayName(unit) + ' · ' + MIRROR_SECONDS + ' 秒'
+      } else {
+        const echo = { ...unit, id:uid(game,'echo'), x:clamp(unit.x-14,60,960), y:clamp(unit.y+12,192,326),
+          echoUntil:until, motion:null, aim:null, impactAt:null, attackTimer:0, hitTimer:0 }
+        delete echo.command
+        game.allies.push(echo)
+        registerArmy(game)
+        effect(game,'summon',echo.x,echo.y,'镜像','#cfb0ff')
+        text = unit.name + '的分身登场 · ' + MIRROR_SECONDS + ' 秒'
+      }
     } else {
       const enemy = game.enemies.find(item => item.id === targetId && item.hp > 0)
-      const front = game.allies.filter(ally => ally.hp > 0).reduce((lead, ally) => !lead || ally.x > lead.x ? ally : lead, null)
-      if (!enemy || !front) return false
-      enemy.lure = { at:game.time, fromX:enemy.x, fromY:enemy.y,
-        toX:Math.min(enemy.x, front.x+25), toY:front.y }
-      text = enemy.name + '被假牌引向前排'
+      const plan = lurePlan(game, enemy)
+      if (!plan) return false
+      enemy.lure = { at:game.time, fromX:enemy.x, fromY:enemy.y, toX:plan.toX, toY:plan.toY }
+      game.tacticsReport.lure = { unitId:enemy.id, type:enemy.type, recall:plan.recall }
+      text = enemy.name + (plan.recall ? '越线，被假牌引回前排' : '被假牌引向前排')
     }
   }
   game.trickUsed = true

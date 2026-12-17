@@ -1,10 +1,11 @@
+import {rollTalents,inheritancePlan} from './talents.js'
 import {ENEMY_RULES} from './enemyBehavior.js'
 import {developmentWave,endlessScale,eliteHealthFactor,ENDLESS} from './endless.js'
 import { waveChange } from './standingArmy.js'
 import { getCardDesign } from './cardCatalog.js'
 import { FIELD_LIMIT, MAX_ENEMIES, ALLIED, RECRUIT_STRENGTH } from './campaignRules.js'
 import { soldierValue, grantExperience, advanceChampion, marksForStar, inheritLessons, LESSONS, veteranLevel } from './training.js'
-import { faceOf, log, owns, random, uid, copies, spendCharge, effect } from './gameState.js'
+import { seedNumber, faceOf, log, owns, random, uid, copies, spendCharge, effect } from './gameState.js'
 import { HOSTILE, BELL_WINDUP, FORMATION_BY_ID } from './tactics.js'
 import { DETACHMENTS, recruitName } from './recruitment.js'
 import { JOBS } from './jobs.js'
@@ -63,7 +64,7 @@ export function toggleSoldierLock(game,id) {
 
 export function drillPreview(game, donorId, targetId) {
   if (game.phase !== 'ready' || donorId === targetId) return null
-  const donor = [...game.allies, ...game.reserves].find(u => u.id === donorId && u.hp > 0)
+  const donor = [...game.allies, ...game.reserves, ...(game.pendingRecruit?[game.pendingRecruit.unit]:[])].find(u => u.id === donorId && u.hp > 0)
   const target = game.allies.find(u => u.id === targetId && u.hp > 0)
   if (!donor || !target || donor.locked) return null
   const grade = ascendedGrade(target,donor)
@@ -79,18 +80,26 @@ export function drillPreview(game, donorId, targetId) {
   const learned = lessons.filter(type => !target.lessons?.includes(type)).map(type => LESSONS[type].name)
   const level = veteranLevel(Math.min(999,(target.trainingXp || 0) + xp))
   const levelUp = level > veteranLevel(target.trainingXp) ? ' · 升至 Lv.' + level : ''
-  return {kind:'drill', name:target.name, xp, lessons,
+  const result={...target}
+  const previewGame={...game,champion:game.champion?{...game.champion}:null,buildPassives:{...game.buildPassives,events:[],counts:{...game.buildPassives.counts}}}
+  grantExperience(previewGame,result,xp,false)
+  if(previewGame.champion?.unitId===result.id)advanceChampion(previewGame,result)
+  return {kind:'drill', name:target.name, xp, lessons,result,
     text:target.name + ' +' + xp + '经验' + levelUp + (learned.length ? ' · 习得' + learned.join('、') : '')}
 
 }
 
-export function drill(game, donorId, targetId) {
+export function drill(game, donorId, targetId, choice, resolving=false) {
+  if(game.pendingRecruit && (!resolving || game.pendingRecruit.unit.id!==donorId))return false
   const plan = drillPreview(game,donorId,targetId)
   if (!plan) return false
-  if (plan.kind === 'ascend') return forgeUnit(game,targetId,donorId,'ascend')
-  if (plan.kind === 'profession') return forgeUnit(game,targetId,donorId,'profession')
-  const donor = game.allies.find(u => u.id === donorId), target = game.allies.find(u => u.id === targetId)
+  if (plan.kind === 'ascend') return forgeUnit(game,targetId,donorId,'ascend',choice,resolving)
+  if (plan.kind === 'profession') return forgeUnit(game,targetId,donorId,'profession',choice,resolving)
+  const donor = game.pendingRecruit?.unit.id===donorId ? game.pendingRecruit.unit : game.allies.find(u => u.id === donorId), target = game.allies.find(u => u.id === targetId)
+  const inheritance=inheritancePlan(target,donor,choice)
+  if(!inheritance.ok)return false
   if (game.champion?.unitId === donorId) game.champion = null
+  target.talents=inheritance.talents
   target.lessons = plan.lessons
   spendCharge(game,'training-whistle')
   grantExperience(game,target,plan.xp)
@@ -110,10 +119,10 @@ export function moveInCamp(game, id, x, y) {
   return true
 }
 
-export function addUnit(game, type, side, level = 1, { identity, reserve = false } = {}) {
+export function addUnit(game, type, side, level = 1, { identity, reserve = false, detached = false, contractId } = {}) {
   if (reserve && (side !== 'ally' || identity?.grade !== 4)) return null
   const team = reserve ? game.reserves : side === 'ally' ? game.allies : game.enemies
-  if (!reserve && team.length >= (side === 'ally' ? FIELD_LIMIT : MAX_ENEMIES)) return null
+  if (!detached && !reserve && team.length >= (side === 'ally' ? FIELD_LIMIT : MAX_ENEMIES)) return null
   const definition = side === 'ally' ? ALLIED[type] : HOSTILE[type]
   if (!definition) return null
   const enemyBase=isBoss(type)?1:1+(Math.min(12,game.wave)-1)*.22
@@ -124,7 +133,7 @@ export function addUnit(game, type, side, level = 1, { identity, reserve = false
   const maxHp = Math.round(definition.hp * strength * (side === 'ally' && type === 'mage' && owns(game, 'diamond-bank') ? 1.2 : 1))
   const lane = Math.floor(random(game) * 3)
   const unit = {
-    id: uid(game, side), type, side, name: definition.name, icon: definition.icon, color: definition.color,
+    id: contractId || uid(game, side), type, side, name: definition.name, icon: definition.icon, color: definition.color,
     x: side === 'ally' ? 100 + random(game) * 50 : 920 + random(game) * 48,
     y: 205 + lane * 43 + random(game) * 17,
     hp: maxHp, maxHp, atk: Math.round(definition.atk * (side==='ally'?strength:enemyBase*endlessScale(game,'attack')*attackFactor)),
@@ -135,7 +144,7 @@ export function addUnit(game, type, side, level = 1, { identity, reserve = false
   }
   if(type==='cantor') unit.riteTimer=ENEMY_RULES.interval
   if (type === 'bellkeeper') unit.bellTimer = BELL_WINDUP
-  team.push(unit)
+  if(!detached)team.push(unit)
   if (side === 'ally') {
     const design = getCardDesign(identity || { type })
     Object.assign(unit, { suit: design.suit, rank: design.rank, appearanceId: design.id, name: design.name, className: definition.name })
@@ -159,7 +168,8 @@ export function addUnit(game, type, side, level = 1, { identity, reserve = false
     unit.speed *= job.speed || 1
     unit.period *= job.period || 1
     unit.range = job.range || unit.range
-    if (!reserve && identity && recalls(game.champion,identity)) {
+    unit.talents=rollTalents(game,unit)
+    if (!detached && !reserve && identity && recalls(game.champion,identity)) {
       unit.standard = true
       game.champion.level = unit.level
       game.champion.marks = Math.max(game.champion.marks, marksForStar(unit.level))
@@ -168,10 +178,30 @@ export function addUnit(game, type, side, level = 1, { identity, reserve = false
       game.champion.unitId = unit.id
       grantExperience(game,unit,game.champion.xp)
     }
-    game.stats.summoned++
+    if(!detached)game.stats.summoned++
     syncBuildUnitStats(game,unit,{reason:'新兵按已拥有的构筑被动结算永久攻疗'})
   }
   return unit
+}
+
+// An unfielded common contract needs its own body and skills, but no battlefield spawn draw.
+export function contractedUnit(game,recruit,id,usesSpawnStream=false) {
+  const spawn=usesSpawnStream?game:{...game,rng:seedNumber(game.seed+'/'+id),stats:{...game.stats}}
+  return addUnit(spawn,recruit.type,'ally',recruit.level,{identity:recruit,detached:true,contractId:usesSpawnStream?null:id})
+}
+export function deliverEnlistments(game) {
+  const remaining=game.waveBonuses.active.enlistPatterns
+  while(remaining.length && !game.pendingRecruit){
+    const pattern=remaining.shift()
+    const identity={...recruitIdentity(DETACHMENTS[pattern].members[0],1,'enlist'),pattern,grade:0}
+    const plan=muster(game,identity)
+    if(plan.recruits.length){
+      addUnit(game,identity.type,'ally',1,{identity});arrangeCamp(game)
+    }else{
+      const unit=contractedUnit(game,identity,'enlist-'+game.wave+'-'+remaining.length)
+      game.pendingRecruit={source:'enlist',unit,trainerId:plan.trainer?.id}
+    }
+  }
 }
 
 export function fieldReserve(game,id) {
@@ -201,6 +231,7 @@ export function setFormation(game, id) {
   if (game.phase !== 'ready' || !Object.hasOwn(FORMATION_BY_ID, id) || game.formation === id) return false
   for (const unit of game.allies) delete unit.campSpot
   game.formation = id
+  delete game.tacticsReport.focus
   arrangeCamp(game)
   return true
 }
@@ -225,12 +256,16 @@ export function drillMaterialWarning(game,donorId,targetId) {
     training:'本次提供 '+plan.xp+' 经验，受 999 经验上限限制。',lostXp:Math.max(0,main.xp+plan.xp-999)}
 }
 
-export function forgeUnit(game, leaderId, donorId, kind) {
+export function forgeUnit(game, leaderId, donorId, kind, choice,resolving=false) {
+  if(game.pendingRecruit && (!resolving || game.pendingRecruit.unit.id!==donorId))return false
   const result = mergePreview(game, leaderId, donorId, kind)
   const cost = kind==='profession' || FUSION_BY_ID[kind] ? FUSION_COST : 0
   if (!result || game.gold < cost) return false
-  const leader = [...game.allies, ...game.reserves].find(unit => unit.id === leaderId)
-  const donor = [...game.allies, ...game.reserves].find(unit => unit.id === donorId)
+  const leader = [...game.allies, ...game.reserves, ...(game.pendingRecruit?[game.pendingRecruit.unit]:[])].find(unit => unit.id === leaderId)
+  const donor = [...game.allies, ...game.reserves, ...(game.pendingRecruit?[game.pendingRecruit.unit]:[])].find(unit => unit.id === donorId)
+  const inheritance=inheritancePlan(leader,donor,choice,result.grade ?? leader.grade)
+  if(!inheritance.ok)return false
+  leader.talents=inheritance.talents
   const previousBuildStats=leader.buildPassiveStats
   game.gold -= cost
   Object.assign(leader, result)

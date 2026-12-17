@@ -2,7 +2,8 @@
 # requires-python = ">=3.10"
 # dependencies = ["numpy", "scipy", "imageio-ffmpeg"]
 # ///
-"""Render 暗线, the Joker Legion score. Run with uv run scripts/compose-score.py."""
+"""Render Joker Legion's written parts with the corresponding instrument ensemble. Run with uv run scripts/compose-score.py."""
+import argparse
 import re
 import subprocess
 import tempfile
@@ -13,43 +14,23 @@ import numpy as np
 from scipy.io import wavfile
 from scipy.signal import butter, oaconvolve, sosfilt
 
+from combat_parts import BOSS, BOSS_CHORDS, black_seal
+from standard_battle import BATTLE, BATTLE_CHORDS, sunrise_charge
+from battle_ensemble import render as render_field_ensemble
+from table_parts import TITLE, TITLE_CHORDS, CAMP, CAMP_CHORDS, mirror_waltz, map_room
+
 ROOT = Path(__file__).resolve().parents[1]
 RATE = 44100
-EIGHTH = 0.25  # 6/8, dotted quarter = 80 bpm
-BAR = 6 * EIGHTH
-PERIOD = 32 * 6
-SAMPLES = round(RATE * PERIOD * EIGHTH)
 TAU = 2 * np.pi
 
-# Bass note and four ordered upper voices. The middle eight open into F major.
-VOICINGS = {
-    'Dm': 'D2 F3 A3 D4 E4', 'Dm/C': 'C2 F3 A3 D4 E4',
-    'Bb': 'Bb1 F3 A3 Bb3 D4', 'A7': 'A1 E3 G3 C#4 E4',
-    'Gm': 'G2 D3 G3 Bb3 D4', 'Dm/F': 'F2 D3 A3 D4 F4',
-    'Ehalf': 'E2 G3 Bb3 D4 G4', 'F/A': 'A1 F3 A3 C4 E4',
-    'Eb': 'Eb2 G3 Bb3 D4 Eb4', 'Gm/Bb': 'Bb1 D3 G3 Bb3 D4',
-    'Asus': 'A1 E3 G3 A3 D4', 'F': 'F2 A3 C4 E4 F4',
-    'C/E': 'E2 G3 C4 E4 G4', 'Am/C': 'C2 E3 A3 C4 E4',
-    'Dm/A': 'A1 F3 A3 D4 F4', 'A7b9': 'A1 G3 Bb3 C#4 E4',
+# Quarter-note BPM, eighths per measure, independent score and instrumentation,
+# dry RMS target and room return. Transport timing is not used by the game.
+SCORES = {
+    'title': (84, 6, TITLE, TITLE_CHORDS, mirror_waltz, .125, .98),
+    'camp': (92, 10, CAMP, CAMP_CHORDS, map_room, .100, .48),
+    'battle': (154, 8, BATTLE, BATTLE_CHORDS, sunrise_charge, .138, 0),
+    'boss': (90, 7, BOSS, BOSS_CHORDS, black_seal, .150, .82),
 }
-HARMONY = (
-    'Dm Dm/C Bb A7 Gm Dm/F Ehalf A7 '
-    'Dm F/A Bb Gm Eb Gm/Bb Asus A7 '
-    'F C/E Dm Am/C Bb F/A Gm A7 '
-    'Dm Bb Gm Dm/A Eb Gm/Bb A7b9 A7'
-).split()
-
-# Durations in eighths, dot = rest. Each line is one bar.
-MELODY = [
-    'A4:2 . Bb4 F4 E4', 'D4:3 . A3 D4', 'F4:2 A4 G4:2 F4', 'E4:3 .:2 C#4',
-    'D4 G4:2 Bb4:2 A4', 'F4:3 E4 D4 .', 'G4:2 F4 E4:2 Bb3', 'C#4:3 .:3',
-    'A4:2 . Bb4 F4 E4', 'C5:3 A4 . F4', 'D5:2 C5 A4:2 F4', 'G4:4 . D4',
-    'Eb4 G4 Bb4 D5:2 C5', 'Bb4:2 G4 D4:3', 'E4:2 . A4 G4 D4', 'C#4:4 .:2',
-    'F4:2 A4 C5:3', 'B4 C5:2 G4:2 E4', 'A4:2 . D5 C5 A4', 'G4 E4:2 .:3',
-    'F4:2 A4 D5:2 C5', 'A4:2 G4 E4:2 F4', 'D4 G4:2 Bb4 A4 G4', 'E4:3 . C#4 E4',
-    'A4:2 . Bb4 F4 E4', 'D4:3 . F4 A4', 'Bb4:2 D5 C5:2 Bb4', 'A4:3 F4 D4 .',
-    'G4:2 Bb4 Eb5:2 D5', 'Bb4:2 G4 D4:3', 'F4 E4:2 Bb3 C#4:2', 'E4:3 .:2 A3',
-]
 
 
 def midi(note):
@@ -122,7 +103,7 @@ def add_wrapped(bus, start, samples):
     bus[:len(samples)-split] += samples[split:]
 
 
-def room(mix):
+def room(mix, level):
     """Stereo early reflections and a short diffuse tail; wrap the tail over bar one."""
     rng = np.random.default_rng(411)
     t = np.arange(int(.94*RATE)) / RATE
@@ -134,83 +115,116 @@ def room(mix):
         for delay, level in [(0.026,.103),(.043,.083),(.069,.058),(.109,.037)]:
             ir[int((delay+.006*side)*RATE)] += level
         wet = oaconvolve(.67*mix[:,side]+.33*mix[:,1-side],ir)
-        add_wrapped(result[:,side],0,wet[:SAMPLES])
-        add_wrapped(result[:,side],0,wet[SAMPLES:])
+        add_wrapped(result[:,side],0,level*wet[:len(mix)])
+        add_wrapped(result[:,side],0,level*wet[len(mix):])
     return result
 
 
-def arrange(scene):
-    rng = np.random.default_rng(6302)
-    mix = np.zeros((SAMPLES,2))
-    for bar, symbol in enumerate(HARMONY):
-        bass, *chord = map(midi, VOICINGS[symbol].split())
-        # Gradually open the middle section and pull back into the turnaround.
-        swell = (0.88, 0.96, 1.08, 1.0)[bar//8] * (.86 if bar%8 == 7 else 1)
-
-        def play(beat, voice, pitch, duration, strength, pan=0):
-            note = instrument(voice,pitch,duration*EIGHTH,rng)
-            start = round(((bar*6+beat)*EIGHTH+rng.uniform(.001,.009))*RATE)
-            gain = strength*swell*rng.uniform(.94,1.045)
-            angle = (1+pan)*np.pi/4
-            add_wrapped(mix[:,0],start,note*gain*np.cos(angle))
-            add_wrapped(mix[:,1],start,note*gain*np.sin(angle))
-
-        position = 0
-        for token in MELODY[bar].split():
-            name, _, count = token.partition(':')
-            duration = int(count or 1)
-            if name != '.':
-                p = midi(name)
-                if scene == 'title':
-                    play(position,'keys',p,duration*.88,.34,.13)
-                    if bar%8 in (3,7) and position==0:
-                        play(position+.035,'bell',p+12,2,.060,.40)
-                elif scene == 'camp':
-                    play(position,'pizz',p,duration*.80,.29,.16)
-                    if duration>=3:
-                        play(position+.025,'reed',p-12,duration*.80,.15,-.16)
-                else:
-                    play(position,'bow',p-12,duration*.78,.205,-.11)
-                    if position==0 or (bar//8==2 and duration>=2):
-                        play(position+.018,'keys',p,duration*.70,.16,.18)
-            position += duration
-        assert position == 6
-
-        if scene == 'title':
-            play(0,'pizz',bass,2.8,.27,-.08)
-            play(.12,'bow',chord[0],4.2,.088,-.38)
-            if bar%4!=3:
-                play(2.5,'keys',chord[1],1.4,.12,-.32)
-                play(4,'keys',chord[3],1.1,.105,.30)
-            if bar%4 in (1,3):
-                play(3,'reed',chord[1],2.45,.165,-.22)
-        elif scene == 'camp':
-            play(0,'pizz',bass,2.05,.39,-.10)
-            play(3,'pizz',bass+7,1.15,.245,-.08)
-            for at, part in [(1.45,1),(2.53,2),(4.47,0)]:
-                play(at,'keys',chord[part],.72,.16,(-.32,.28,-.22)[part])
-            if bar%2==0:
-                play(5.18,'pizz',chord[2],.55,.14,.35)
-            if bar//8 in (1,2):
-                play(.08,'bow',chord[1],4.1,.069,-.4)
+def play_note(voice, pitch, length, rng):
+    """Original wind/brass articulations and struck membranes; no sampled instruments."""
+    if voice in ('glass', 'wood', 'flute'):
+        f = 440 * 2 ** ((pitch-69)/12)
+        t = np.arange(round((length+.65)*RATE))/RATE
+        phase = TAU*f*t
+        if voice == 'wood':
+            skin = np.sin(phase)*np.exp(-t/.023) + .38*np.sin(phase*2.74)*np.exp(-t/.011)
+            return (1-np.exp(-t/.0018))*skin
+        if voice == 'glass':
+            ring = sum(w*np.sin(phase*r)*np.exp(-t/d) for r,w,d in
+                       [(1,.85,.84), (2.004,.34,.44), (3.11,.19,.19), (5.72,.083,.12)])
+            return ring*(1-np.exp(-t/.005))*np.exp(-np.maximum(t-length,0)/.105)
+        phase += .05*np.sin(TAU*4.8*t)*(1-np.exp(-t/.28))
+        air = filtered_noise(rng,t,[880,2750])
+        tube = np.sin(phase)+.18*np.sin(2*phase)+.056*np.sin(3*phase)
+        return (tube+.085*air)*(1-np.exp(-t/.036))*np.exp(-np.maximum(t-length,0)/.042)
+    if voice not in ('bassoon', 'horn', 'muted', 'spiccato', 'snare', 'kettle'):
+        return instrument(voice, pitch, length, rng)
+    f = 440 * 2 ** ((pitch-69)/12)
+    t = np.arange(round((length + (.66 if voice == 'kettle' else .23))*RATE))/RATE
+    noise = lambda band: filtered_noise(rng, t, band)
+    if voice == 'kettle':
+        f = np.clip(f, 54, 130)
+        phase = TAU*f*(t + .007*(1-np.exp(-t/.031)))
+        skin = sum(w*np.sin(r*phase)*np.exp(-t/tau) for r,w,tau in
+                   [(1,1,.22), (1.50,.43,.17), (2.03,.21,.11), (2.65,.14,.09)])
+        mallet = .43*noise([170,1300])*np.exp(-t/.026)
+        return (skin+mallet)*(1-np.exp(-t/.0025))
+    if voice == 'snare':
+        body = .40*np.sin(TAU*192*t)*np.exp(-t/.056) + .16*np.sin(TAU*298*t)*np.exp(-t/.038)
+        wires = 1.23*noise([1150,5600])*np.exp(-t/.067) + .45*noise([340,1780])*np.exp(-t/.036)
+        return (body+wires)*(1-np.exp(-t/.0019))
+    # The horn opens over the attack; the bassoon carries a separate nasal formant.
+    # Each new bow stroke changes phase and desk tuning slightly.
+    attack, release, vibrato = {
+        'bassoon': (.022,.031,.0020), 'horn': (.046,.055,.0012),
+        'muted': (.018,.035,.0008), 'spiccato': (.011,.025,.0014),
+    }[voice]
+    sweep = .006*np.exp(-t/.025)
+    pitch_curve = 1-sweep+vibrato*(1-np.exp(-t/.22))*np.sin(TAU*rng.uniform(4.5,5.5)*t)
+    phase = TAU*f*np.cumsum(pitch_curve)/RATE
+    tone = np.zeros_like(t)
+    opening = 1-np.exp(-t/.065)
+    for h in range(1, 15):
+        hz = f*h
+        if voice == 'bassoon':
+            weight = (1.1 if h%2 else .48)/h + .26*np.exp(-((hz-540)/250)**2)/np.sqrt(h)
+            partial = np.sin(h*phase)
+        elif voice == 'spiccato':
+            weight = (1+.62*np.exp(-((hz-1300)/650)**2))/h**1.20
+            partial = .64*np.sin(h*phase) + .36*np.sin(h*phase*1.0021 + .28*h)
         else:
-            # Two large footfalls against a six-eighth ostinato. Leave space
-            # around the second downbeat for combat transients.
-            for at, pitch, level in [(0,bass,.41),(1,bass+12,.17),(2,chord[1],.19),
-                                     (3,bass+7,.32),(4.5,chord[0],.20),(5.4,chord[1],.13)]:
-                play(at,'pizz',pitch,.78,level,-.16 if at<3 else .12)
-            play(0,'drum',36,.48,.42)
-            play(3,'brush',50,.32,.26,.24)
-            if bar%4 in (1,2):
-                play(4.5,'drum',36,.35,.18,-.18)
-            if bar%4==3:
-                for at,level in [(4.7,.09),(5.18,.13),(5.65,.18)]:
-                    play(at,'brush',50,.26,level,.20)
-            if bar%2==0:
-                play(.10,'reed',chord[0],2.45,.135,-.30)
-            if bar//8 in (1,2):
-                play(3.02,'bow',chord[2],2.18,.12,.39)
-    return room(mix)
+            center = 1250 if voice == 'muted' else 630
+            weight = (1+.84*np.exp(-((hz-center)/350)**2))/h**1.28
+            partial = np.sin(h*phase) * (.48+.52*opening**(h/4)) if h>1 else np.sin(phase)
+        tone += weight*partial
+    breath = noise([600,2700])*(.025+.12*np.exp(-t/.026))
+    env = (1-np.exp(-t/attack))*np.exp(-np.maximum(t-length,0)/release)
+    if voice == 'spiccato':
+        env *= .40+.60*np.exp(-t/.084)
+    return (tone+breath)*env
+
+
+def read_measure(line, eighths):
+    symbol, *events = line.split()
+    phrase = []
+    for token in events:
+        offset, note = token.split(':')
+        pitch, length = note.split('/')
+        at, held = float(offset), float(length)
+        # Pickups may ring across the following bar.
+        if not (0 <= at < eighths and held > 0):
+            raise ValueError(token)
+        phrase.append((at, midi(pitch), held))
+    return symbol, phrase
+
+
+def arrange(scene):
+    bpm, meter, score, chords, orchestration, target, room_level = SCORES[scene]
+    if scene == 'battle':
+        signal = render_field_ensemble(SCORES[scene], read_measure, midi, add_wrapped, RATE)
+    else:
+        eighth = 30/bpm
+        rng = np.random.default_rng({'title': 601, 'camp': 702, 'boss': 904}[scene])
+        mix = np.zeros((round(len(score)*meter*eighth*RATE), 2))
+        for bar, line in enumerate(score):
+            symbol, phrase = read_measure(line, meter)
+            def play(at, voice, pitch, held, level, pan):
+                start = round(((bar*meter+at)*eighth+rng.uniform(.001,.007))*RATE)
+                note = play_note(voice, pitch, held*eighth, rng)
+                strength = level*rng.uniform(.95,1.045)
+                angle = (1+pan)*np.pi/4
+                add_wrapped(mix[:,0],start,note*strength*np.cos(angle))
+                add_wrapped(mix[:,1],start,note*strength*np.sin(angle))
+            orchestration(bar, list(map(midi,chords[symbol].split())), phrase, play)
+        signal = room(mix, room_level)
+    signal -= signal.mean(axis=0)
+    # Preserve the wrapped note and room tails, with a short zero crossing for
+    # MP3 decoders that resample the first and last frames against zero padding.
+    splice = np.sin(np.linspace(0, np.pi/2, round(.002*RATE)))[:,None]**2
+    signal[:len(splice)] *= splice
+    signal[-len(splice):] *= splice[::-1]
+    signal *= min(target/np.sqrt(np.mean(signal**2)), .83/np.max(np.abs(signal)))
+    return signal
 
 
 def encode(path, stereo, tmp):
@@ -222,27 +236,32 @@ def encode(path, stereo, tmp):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('scenes', nargs='*', help='Tracks to render. Omit to render all four tracks and the audition.')
+    requested = parser.parse_args().scenes
+    scenes = requested or ['title', 'camp', 'battle', 'boss']
+    if set(scenes) - {'title','camp','battle','boss'}:
+        parser.error('Unknown track')
     tracks = ROOT/'public'/'music'
     tracks.mkdir(exist_ok=True)
-    preview_dir = ROOT/'output'
-    preview_dir.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as temp:
         tmp = Path(temp)/'render.wav'
-        arrangements = []
-        for scene in ('title','camp','battle'):
+        excerpts = []
+        for scene in scenes:
             signal = arrange(scene)
-            rms = np.sqrt(np.mean(signal**2))
-            signal *= min(.115/rms, .85/np.max(np.abs(signal)))
             encode(tracks/(scene+'.mp3'),signal,tmp)
-            arrangements.append(signal)
-        # The preview follows the actual shared score clock across both handoffs.
-        preview = arrangements[0].copy()
-        seconds = np.arange(SAMPLES)/RATE
-        for at, incoming in [(8*BAR,arrangements[1]),(16*BAR,arrangements[2])]:
-            fade = np.clip((seconds-at)/BAR,0,1)[:,None]
-            preview = preview*(1-fade) + incoming*fade
-        preview *= np.clip(seconds/.15,0,1)[:,None]*np.clip((seconds[-1]-seconds)/1.25,0,1)[:,None]
-        encode(preview_dir/'暗线-配乐试听.mp3',preview,tmp)
+            if not requested:
+                excerpts.append(signal[:12*RATE].copy())
+        if excerpts:
+            # Preview each independent introduction; no score inherits another's phase.
+            fade = np.linspace(0, 1, round(.45*RATE))[:,None]
+            preview = excerpts[0]
+            for incoming in excerpts[1:]:
+                preview[-len(fade):] = preview[-len(fade):]*(1-fade) + incoming[:len(fade)]*fade
+                preview = np.concatenate((preview,incoming[len(fade):]))
+            preview[-len(fade):] *= 1-fade
+            (ROOT/'output').mkdir(exist_ok=True)
+            encode(ROOT/'output'/'暗线-配乐试听.mp3',preview,tmp)
 
 
 if __name__ == '__main__':

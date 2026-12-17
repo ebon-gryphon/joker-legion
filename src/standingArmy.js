@@ -20,7 +20,7 @@ export function waveChange(unit, change) {
 export function restedSoldier(unit) {
   const rested = { ...unit }
   for (const key of attributes) rested[key] = lastingStat(unit,key)
-  for (const key of ['waveBonus','echoUntil','command','crowned','marching','royalWard','royalStars',
+  for (const key of ['talentHit','waveBonus','echoUntil','mirrorUntil','command','commandHands','crowned','marching','royalWard','royalStars',
     'legendGuard','lifeline','aim','motion','impactAt','lure']) delete rested[key]
   return Object.assign(rested, { hp:rested.maxHp, shield:0, attacks:0, cooldown:0, hitTimer:0, attackTimer:0, skillCharge:0 })
 }

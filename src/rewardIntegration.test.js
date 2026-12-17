@@ -1,3 +1,4 @@
+import {fixtureBranch} from './rewardFixtures.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as E from './engine.js'
@@ -28,14 +29,14 @@ test('nonterminal clears pay once and the final clear directly wins without a re
     assert.equal(g.lastSettlement.crystals.bonus,wave%5===0?5:0)
     assert.equal(g.rewards.length,3);assert.equal(g.phase,'shop');assert.equal(E.nextWave(g),false)
     const saved=E.snapshotGame(g);endWave(g);assert.deepEqual(E.snapshotGame(g),saved)
-    assert.ok(E.chooseReward(g,g.rewards[0].id));assert.ok(E.nextWave(g))
+    assert.ok(E.chooseReward(g,g.rewards[0].id,fixtureBranch(g,g.rewards[0])));assert.ok(E.nextWave(g))
     assert.equal(g.wave,wave===12?12:wave+1);assert.equal(g.phase,wave===12?'won':'ready')
   }
 })
 test('stored random shelves restore unchanged without consuming RNG and claimed rewards cannot replay',()=>{
   const g=cleared(5),before=E.snapshotGame(g),restored=E.restoreGame(before)
   assert.ok(restored);assert.deepEqual(restored.rewards,g.rewards);assert.equal(restored.rng,g.rng)
-  assert.ok(E.chooseReward(restored,restored.rewards[0].id))
+  assert.ok(E.chooseReward(restored,restored.rewards[0].id,fixtureBranch(restored,restored.rewards[0])))
   const claimed=E.snapshotGame(restored),again=E.restoreGame(claimed)
   assert.ok(again);assert.equal(E.chooseReward(again,again.rewards[0].id),false)
   assert.deepEqual(E.snapshotGame(again),claimed)
@@ -58,12 +59,12 @@ test('permanent army grants retain health ratio, exclude echoes and never replay
   assert.ok(applyArmyReward(restored,{attackPercent:.06,attackCap:1}));assert.equal(echo.atk,echoAtk)
 })
 test('queued one-wave hands, discards and printing clear on the following wave while permanent capacity survives',()=>{
-  const g=cleared();E.chooseReward(g,g.rewards[0].id)
+  const g=cleared();E.chooseReward(g,g.rewards[0].id,fixtureBranch(g,g.rewards[0]))
   g.maxDiscards=4;g.maxEnergy=18
   g.waveBonuses.next={...emptyWaveBonuses(),hands:1,discards:2,prints:2,firstScorePercent:.25}
   assert.ok(E.nextWave(g));assert.equal(g.handsLeft,4);assert.equal(g.discards,6);assert.equal(g.printsLeft,6);assert.equal(E.printingCost(g,1),2)
   assert.deepEqual(g.waveBonuses.next,emptyWaveBonuses());assert.ok(E.restoreGame(E.snapshotGame(g)))
-  E.beginBattle(g);endWave(g);E.chooseReward(g,g.rewards[0].id);g.waveBonuses.next=emptyWaveBonuses()
+  E.beginBattle(g);endWave(g);E.chooseReward(g,g.rewards[0].id,fixtureBranch(g,g.rewards[0]));g.waveBonuses.next=emptyWaveBonuses()
   assert.ok(E.nextWave(g));assert.equal(g.handsLeft,3);assert.equal(g.printsLeft,4);assert.equal(g.maxDiscards,4);assert.equal(g.maxEnergy,18)
   assert.equal(g.waveBonuses.active.firstScorePercent,0)
 })

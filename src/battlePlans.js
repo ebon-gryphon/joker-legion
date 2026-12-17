@@ -18,6 +18,20 @@ export function scoutRead(game, flag = game.feint?.flag) {
   return { target, scores, fielded }
 }
 
+// Read each possible flag separately. Only an issued main order counts.
+// The wager is paid at departure and the payout still requires a live reveal.
+export function feintPreview(game, flag) {
+  const { target, scores, fielded } = scoutRead(game, flag)
+  const order = game.lastDeploy?.target ?? null
+  const blocked = game.phase !== 'ready' ? 'closed' :
+    !fielded.includes(flag) ? 'absent' : fielded.length < 2 ? 'alone' :
+    game.gold < FEINT.stake ? 'gold' : null
+  if (blocked) return { flag, order, blocked, target:null, canMislead:false, netAtReveal:null }
+  const canMislead = !!order && order !== target
+  return { flag, order, blocked, target, scores, canMislead,
+    netAtReveal:(canMislead ? FEINT.payout : 0) - FEINT.stake }
+}
+
 export function setFeintFlag(game, flag) {
   if (game.phase !== 'ready') return false
   if (flag === null) { game.feint = null; return true }
@@ -28,18 +42,30 @@ export function setFeintFlag(game, flag) {
   return true
 }
 
+// A clear before arrival pays the same cart, without staging an interception.
+export function settleConvoy(game, { cleared = false } = {}) {
+  if (game.phase !== 'battle' || game.convoyTaken || game.lifeFailed) return
+  const wagon = plannedWagon(game)
+  if (!wagon) return
+  if (cleared) {
+    if (game.waveTime >= wagon.opens || game.spawnIndex < game.schedule.length || game.enemies.length) return
+  } else if (activeWagon(game) !== wagon) return
+  game.convoyTaken = wagon.id
+  gainGold(game,wagon.gold)
+  game.tacticsReport.convoy = { id:wagon.id, name:wagon.name, gold:wagon.gold, early:cleared }
+  if (!cleared) {
+    const pos = wagonPosition(wagon,game.waveTime)
+    effect(game,'burst',pos.x,pos.y,'截获 +' + wagon.gold,'#ffd785')
+  }
+  const source = cleared ? '提前清场，补发' + wagon.name + '赏金' : '依战前牌分截下' + wagon.name
+  log(game,source + ' · +' + wagon.gold + ' 金币','good')
+}
+
 export function resolvePreparedTactics(game) {
   if (game.feint?.result === 'active' && game.waveTime >= FEINT.reveal) {
     settleFeint(game,game.lastDeploy?.target)
   }
-  const wagon = activeWagon(game)
-  if (wagon && wagon === plannedWagon(game)) {
-    game.convoyTaken = wagon.id
-    gainGold(game,wagon.gold)
-    const pos = wagonPosition(wagon,game.waveTime)
-    effect(game,'burst',pos.x,pos.y,'截获 +' + wagon.gold,'#ffd785')
-    log(game,'依战前牌分截下' + wagon.name + ' · +' + wagon.gold + ' 金币','good')
-  }
+  settleConvoy(game)
   const caster = game.bellReady && nextChime(game)
   if (caster && caster.bellTimer <= 2) {
     game.bellReady = false

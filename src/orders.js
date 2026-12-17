@@ -23,6 +23,10 @@ export const TRAINING_COST = 5
 export const MAX_ORDER_LEVEL = 3
 const ranks = ['2','3','4','5','6','7','8','9','10','J','Q','K','A']
 export function rankOf(card) { return ranks.indexOf(card.rank) + 2 }
+// Card identity and full-roster training use the same highest scoring card.
+export function leadingCard(scoring) {
+  return scoring?.length ? scoring.reduce((best, card) => rankOf(card) > rankOf(best) ? card : best) : null
+}
 export function scoreCardPoints(card) { return card.rank === 'A' ? 11 : Math.min(10,rankOf(card)) }
 
 export function scoringHand(cards) {
@@ -57,19 +61,26 @@ export function handScore(key, level, points = 0) {
   return { chips, mult, total: chips * mult }
 }
 
+// Apply all final-score modifiers in one rounding step, including in shop comparisons.
+export const finalScore = (chips,mult,percent=0) => Math.floor(chips*mult*(1+percent))
+
 export function orderBonus(key, level, points, crown = false) {
   return orderBonusFromScore(key,handScore(key,level,points).total,crown)
 }
 
-export function orderBonusFromScore(key, total, crown = false) {
+export function orderBonusFromScore(key, total, crown = false, branch = null) {
   const rule = ORDER_BOOK[key]
   const magnitude = (1 + Math.sqrt(total) / 48) * (crown ? 1.25 : 1)
   const result = {}
   for (const stat of ['force', 'shield', 'vitality', 'haste']) {
-    if (rule[stat]) result[stat] = Math.round(rule[stat] * magnitude)
+    if (rule[stat]) result[stat] = Math.round(rule[stat] * magnitude * ((stat==='force' && branch?.id==='assault' || stat==='shield' && branch?.id==='bulwark') ? 1+branch.value/100 : 1))
   }
   return result
 }
+export function echoOrderBonus(bonus) {
+  return Object.fromEntries(Object.entries(bonus).map(([key,value]) => [key,Math.floor(value / 2)]))
+}
+
 export function describeBonus(bonus) {
   return [bonus.force && ('攻疗 +' + bonus.force), bonus.shield && ('护盾 +' + bonus.shield),
     bonus.vitality && ('生命及上限 +' + bonus.vitality), bonus.haste && ('行动间隔 −' + bonus.haste + '%')].filter(Boolean).join(' · ')

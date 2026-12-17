@@ -19,7 +19,8 @@ for (const recipe of FUSIONS) {
     assert.equal(recipeFor(donor.type, leader.type), recipe)
     const preview = mergePreview(game, leader.id, donor.id, recipe.id)
     assert.ok(workshopPairs(game)[recipe.id].some(pair => pair.leader.id === donor.id && pair.donor.id === leader.id))
-    assert.equal(preview.atk, leader.atk + Math.round(donor.atk * .6))
+    assert.equal(preview.trainingXp,soldierValue(donor))
+    assert.equal(preview.atk, leader.atk + Math.round(donor.atk * .6) + trainingBonus(soldierValue(donor),game.wave).atk)
     const face = leader.appearanceId, before = game.allies.length, gold = game.gold
     assert.equal(forgeUnit(game, leader.id, donor.id, recipe.id), true)
     assert.equal(game.gold, gold - FUSION_COST)
@@ -137,8 +138,8 @@ test('fusion previews stay available when funds run short and failed spending le
 import { FUSION_PROFESSIONS, PROFESSION_COMBINATIONS, professionJobs } from './professionFusion.js'
 import { DETACHMENTS } from './recruitment.js'
 import { addUnit, drill, drillPreview, designateChampion, toggleSoldierLock } from './engine.js'
-import { grantExperience, trainingBonus } from './training.js'
-import { lastingStat, waveChange } from './standingArmy.js'
+import { grantExperience, trainingBonus,soldierValue } from './training.js'
+import { waveChange } from './standingArmy.js'
 
 function professionSoldier(game,job,level=1) {
   const role=FUSION_PROFESSIONS.find(item=>item.id===job)
@@ -146,17 +147,19 @@ function professionSoldier(game,job,level=1) {
   return addUnit(game,face.type,'ally',level,{identity:{...face,pattern:role.pattern,source:'card',grade:0}})
 }
 
-test('all 66 profession combinations fuse at one star in either order, adding full base stats and retaining identity',()=>{
+test('all 66 profession combinations fuse at one star in either order, adding half the first partner’s base stats and retaining identity',()=>{
   assert.equal(PROFESSION_COMBINATIONS.length,66)
   for (const combination of PROFESSION_COMBINATIONS) for (const reverse of [false,true]) {
     const game=createGame();game.gold=20
     const [left,right]=reverse?combination.jobs.slice().reverse():combination.jobs
     const leader=professionSoldier(game,left),donor=professionSoldier(game,right)
     const identity=[leader.id,leader.appearanceId,leader.pattern,leader.jobId,leader.level]
-    const expected={atk:leader.atk+donor.atk,maxHp:leader.maxHp+donor.maxHp,heal:leader.heal+donor.heal}
+    const growth=trainingBonus(soldierValue(donor),game.wave)
+    const expected={atk:leader.atk+Math.round(donor.atk*.5)+growth.atk,maxHp:leader.maxHp+Math.round(donor.maxHp*.5)+growth.hp,heal:leader.heal+Math.round(donor.heal*.5)+(leader.heal || donor.heal?growth.atk:0)}
     assert.ok(workshopPairs(game).profession.some(p=>p.leader===leader && p.donor===donor),combination.name)
     assert.equal(drillPreview(game,donor.id,leader.id).kind,'profession')
     const preview=mergePreview(game,leader.id,donor.id,'profession')
+    for(const key of ['range','speed','period']) assert.equal(preview[key],leader[key],combination.name+' '+key)
     for(const key of ['atk','maxHp','heal']) assert.equal(preview[key],expected[key],combination.name+' '+key)
     assert.ok(forgeUnit(game,leader.id,donor.id,'profession'),combination.name)
     assert.deepEqual([leader.id,leader.appearanceId,leader.pattern,leader.jobId,leader.level],identity)
@@ -187,9 +190,9 @@ test('profession fusion excludes temporary orders and reconstructs inherited tra
   waveChange(donor,()=>{donor.maxHp+=500;donor.hp+=500;donor.atk+=300;donor.heal+=200;donor.period*=.5})
   const before=trainingBonus(8,game.wave),after=trainingBonus(23,game.wave),trained=trainingBonus(15,game.wave)
   const preview=mergePreview(game,leader.id,donor.id,'profession')
-  assert.equal(preview.maxHp,hp+after.hp-before.hp+donorHp-trained.hp)
-  assert.equal(preview.atk,atk+after.atk-before.atk+donorAtk-trained.atk)
-  assert.equal(preview.period,Math.min(leader.period,lastingStat(donor,'period')))
+  assert.equal(preview.maxHp,hp+after.hp-before.hp+Math.round((donorHp-trained.hp)*.5))
+  assert.equal(preview.atk,atk+after.atk-before.atk+Math.round((donorAtk-trained.atk)*.5))
+  assert.equal(preview.period,leader.period)
   assert.ok(forgeUnit(game,leader.id,donor.id,'profession'));assert.equal(leader.trainingXp,23)
   assert.ok(restoreGame(snapshotGame(game)))
 })

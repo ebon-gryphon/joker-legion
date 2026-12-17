@@ -10,7 +10,9 @@ function soldier(g,pattern) {
 }
 function inheritedBattle(pattern) {
   const g=createGame(), hero=soldier(g,pattern==='high'?'pair':'high'), donor=soldier(g,pattern)
+  const mainRange=hero.range
   g.gold=50;assert.ok(forgeUnit(g,hero.id,donor.id,'profession'))
+  assert.equal(hero.range,mainRange)
   const friend=soldier(g,'pair')
   g.schedule=['brute','brute','warlock'].map(type=>({at:0,type}));assert.ok(beginBattle(g))
   Object.assign(hero,{x:300,y:240,atk:100,heal:80,hp:500,maxHp:800,cooldown:0,attacks:2,shield:0,lessons:[]})
@@ -36,7 +38,7 @@ test('all twelve inherited professions execute their actual attack, healing, tar
     }
     if(pattern==='pair') assert.ok(friend.hp>control.allies[1].hp)
     if(pattern==='twoPair' || pattern==='flush') assert.ok(enemies[1].hp<ordinary[1].hp)
-    if(pattern==='three') {assert.ok(hero.range>=275);assert.ok(enemies[0].hp<ordinary[0].hp)}
+    if(pattern==='three') {assert.equal(hero.range,soldier(createGame(),'high').range);assert.ok(enemies[0].hp<ordinary[0].hp)}
     if(pattern==='straight') assert.ok(enemies[0].hp<ordinary[0].hp)
     if(pattern==='fullHouse') assert.ok(hero.shield>plain.shield)
     if(pattern==='four') {assert.ok(enemies[0].hp>ordinary[0].hp);assert.ok(enemies[2].hp<ordinary[2].hp)}

@@ -1,5 +1,10 @@
 .desk-body>.tutorial-coach{margin:0 0 14px}
 .desk-body>.tutorial-coach header{padding-right:27px}
+@media(min-width:1024px){
+  .desk-body>.field-lesson{display:flex;align-items:center;gap:12px;flex:none;margin-bottom:8px;padding-right:42px}
+  .desk-body>.field-lesson .tutorial-copy{flex:1;min-width:0}
+  .desk-body>.field-lesson nav{display:grid;flex:none;gap:2px;margin:0}
+}
 .tutorial-field-dock{position:absolute;z-index:4;right:var(--rim);top:calc(var(--hud-top) + 100px);width:min(340px,calc(100% - 2 * var(--rim)));max-height:42dvh;overflow:auto}
 .battle-history-tools{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:8px 0 14px}
 .battle-history-tools label{display:grid;gap:5px;color:#ddc7a8;font-size:12px;min-width:0;flex:1}

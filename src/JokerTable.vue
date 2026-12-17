@@ -5,6 +5,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { PERFORMERS, performerOf } from './performers.js'
 import { pixelAssetUrl } from './spriteAtlas.js'
 import { DIFFICULTIES } from './tactics.js'
+import {MUSTER_GROWTH} from './campaignRules.js'
 import {initialLifeMax} from './playerLife.js'
 import PixelSprite from './PixelSprite.vue'
 import DealKey from './DealKey.vue'
@@ -25,12 +26,6 @@ function pickActor(actor, event) {
 }
 
 const savedPrimary=()=>props.saved && !terminalPhase(props.saved.phase)?'.deal-resume':'.cover-start'
-async function showDaily() {
-  await showSelection(true)
-  const record=table.value?.querySelector('.daily-record')
-  if(record)record.open=true
-  table.value?.querySelector('.daily-deal')?.focus()
-}
 async function showSelection(open) {
   selecting.value = open
   await nextTick()
@@ -45,7 +40,7 @@ onMounted(() => table.value?.querySelector(savedPrimary())?.focus({preventScroll
   <div ref="table" class="joker-table" :class="{ 'title-screen': !selecting }" @keydown.esc.stop="selecting && showSelection(false)">
     <div v-if="!selecting" class="dealer-cover">
       <img :src="cover" alt="" class="portrait-army" aria-hidden="true"/>
-      <img :src="cover" alt="玩家并拢两指按住同图的彩色大王与黑白小王，红线牵动小丑双臂，小丑用金线指挥军团" class="dealer-original"/>
+      <img :src="cover" fetchpriority="high" alt="玩家并拢两指按住同图的彩色大王与黑白小王，红线牵动小丑双臂，小丑用金线指挥军团" class="dealer-original"/>
       <h1 id="intro-title" class="cover-title" aria-label="小丑军团 · JOKER LEGION">
         <span class="cover-title-cn">小丑<i aria-hidden="true">♦</i>军团</span>
         <span class="cover-title-en" lang="en">JOKER LEGION</span>
@@ -56,15 +51,11 @@ onMounted(() => table.value?.querySelector(savedPrimary())?.focus({preventScroll
           <button v-if="saved" class="deal-resume key-ink" :class="{'ui-primary':!terminalPhase(saved.phase)}" @click="emit('resume')">
             <KeyMark name="return"/><span>{{ terminalPhase(saved.phase)?'查看上局结算':'继续远征' }}<small>{{ saved.mode==='endless'?'无尽挑战':'标准远征' }} · {{ performerOf(saved.doctrine).name }} · 第 {{ saved.wave }} 波</small></span>
           </button>
-          <div class="cover-alternates">
-            <button class="key-link" @click="emit('mode','endless');showSelection(true)">∞ 无尽挑战</button>
-            <button class="key-link" @click="showDaily">♧ 每日同局</button>
-          </div>
         </div>
         <nav class="table-guides" aria-label="军团与图鉴"><button class="key-index legacy-open" @click="emit('legacy')">军团传承 <span class="cover-wallet" :aria-label="'红水晶余额 '+(balance ?? '读取中')">♦ {{ balance ?? '…' }}</span></button>
           <button class="key-index" v-for="[id,label] in guides" :key="id" @click="emit('guide',id)"><KeyMark :name="id"/>{{ label }}</button>
         </nav>
-        <button class="cover-score key-index" @click="emit('settings')">⚙ 设置</button>
+        <button class="cover-score key-index" @click="emit('settings')">设置</button>
       </div>
     </div>
 
@@ -82,6 +73,7 @@ onMounted(() => table.value?.querySelector(savedPrimary())?.focus({preventScroll
         <div class="trick-brief">
           <div class="skill-heading"><strong>{{ selected.skill }}</strong><small>{{ selected.timing }} · 每波一次</small></div>
           <p>{{ selected.rule }}</p>
+          <div class="casting-opening"><b>{{ selected.partner }}</b>{{ selected.lead }}</div>
           <button class="build-link key-link" @click="emit('guide','performer')"><KeyMark name="trick"/>故事与打法 ↗</button>
         </div>
       </div>
@@ -97,7 +89,7 @@ onMounted(() => table.value?.querySelector(savedPrimary())?.focus({preventScroll
         <div class="deal-options mode-options" aria-label="挑战模式"><b>模式</b><button class="key-ink" v-for="[id,title] in [['standard','标准远征'],['endless','无尽挑战']]" :data-mode="id" :aria-pressed="mode===id" @click="emit('mode',id)"><span v-if="mode===id" aria-hidden="true">✓ </span>{{ title }}</button><small v-if="best">最佳 {{ best.reached || best.waves }} 波</small><button class="key-link" v-if="saved" @click="emit('resume')">{{ terminalPhase(saved.phase)?'查看上局结算':'继续第 '+saved.wave+' 波' }}</button></div>
         <div class="deal-options"><b>难度</b>
           <button class="key-tab" v-for="(mode,id) in DIFFICULTIES" :key="id" :aria-pressed="difficulty===id" @click="emit('difficulty',id)">{{ mode.name }}</button>
-          <small>♥ {{ initialLifeMax(difficulty) }} 生命</small>
+          <small>♥ {{ initialLifeMax(difficulty) }} 生命<template v-if="difficulty==='veteran'"> · 第 {{ MUSTER_GROWTH.veteranFrom }} 波起受令培养更强</template></small>
         </div>
         <details v-if="levels && LEGACY_NODES.some(n=>levels[n.id])" class="deal-legacy"><summary class="key-disclosure">本次开局的军团传承</summary><ul><li v-for="n in LEGACY_NODES.filter(n=>levels[n.id])" :key="n.id">{{ n.name }} · {{ n.effect(n.amount*levels[n.id]) }}</li></ul></details>
         <label class="deal-seed">固定种子 <input class="key-input" aria-label="固定种子" :value="seed" maxlength="64" placeholder="留空随机开局" autocomplete="off" spellcheck="false" @input="emit('seed',$event.target.value)"/><small>每日同局仍使用当天种子</small></label>
@@ -219,6 +211,11 @@ onMounted(() => table.value?.querySelector(savedPrimary())?.focus({preventScroll
 .casting-heading h2{margin:0;padding-left:16px;border-left:1px solid #9a7861;font:700 18px/1.2 'Songti SC','STSong',serif}
 .casting-guides{display:flex;gap:8px}
 .casting-bio,.casting-controls{width:min(51%,560px)}
+.casting-opening{display:none}
+@media(min-width:1024px) and (orientation:landscape){
+  .casting-opening{display:block;font:15px/1.55 var(--ui-body,sans-serif);margin-block:6px;color:#f2e4d5}
+  .casting-opening b{margin-right:10px;color:var(--tint)}
+}
 .casting-bio{align-self:end;padding:clamp(36px,7svh,100px) 0 clamp(18px,4svh,48px)}
 .casting-name{display:flex;align-items:baseline;gap:14px;margin:0 0 14px;color:#f7e9cc;font:900 clamp(54px,6.4vw,104px)/1.08 'Songti SC','STSong',serif;text-shadow:0 2px 8px #120e11}
 .casting-name small{color:var(--tint);font:600 15px/1.4 'PingFang SC','Microsoft YaHei',sans-serif;letter-spacing:.12em}

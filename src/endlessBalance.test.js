@@ -34,14 +34,25 @@ test('鬼手仍养成五名虹晶主将，经历多波压力后失守',()=>{
   assert.equal(run.result.phase,'lost')
 })
 
+test('钟援改线后无尽种子 1 的同一构筑仍有夜翼突破，不能把它记到幼兽名下',()=>{
+  const run=route({...BUILD_ROUTES[1],seed:1})
+  const leaks=run.waves.filter(w=>w.wave>12).flatMap(w=>losses(w).filter(e=>e.source==='breach').map(e=>[w.wave,e.unitType,e.amount]))
+  // The purchased grail no longer clears the wings from the centre.
+  assert.deepEqual(leaks,[
+    [28,'bat',1],[32,'bat',1],[32,'bat',1],[33,'bat',1],[34,'bat',1],[34,'bat',1],
+    [34,'brood',1],[34,'brood',1],[34,'splitter',1],[34,'brute',1],[34,'brute',1],
+  ])
+})
+
 test('实际分裂生成的幼兽越线扣生命，旧检查点恢复后得到相同战报',()=>{
   let start,checkpoint,original,wave
-  const run=route({...BUILD_ROUTES[2],seed:6},{onBattleStart:g=>{start=snapshotGame(g)},onBattleEnd:g=>{
+  const run=route({...BUILD_ROUTES[1],seed:6},{onBattleStart:g=>{start=snapshotGame(g)},onBattleEnd:g=>{
     if(!checkpoint && g.wave>12 && g.lastCombatReport.lifeEvents.some(e=>e.source==='breach' && e.unitType==='brood' && e.amount===1)){
       checkpoint=start;original=g.lastCombatReport;wave=g.wave
     }
   }})
   assert.ok(checkpoint)
+  assert.equal(wave,34)
   const child=original.lifeEvents.find(e=>e.source==='breach' && e.unitType==='brood' && e.amount===1)
   assert.ok(child)
   assert.ok(original.enemyEvents.some(e=>e.kind==='split' && e.children.includes(child.unitId)))
@@ -123,7 +134,7 @@ test('同一合法战斗在绘制、关闭、跳过与双倍速下的完整存�
     while(game.phase==='battle'){
       if(mode!=='off'){
         const offsets=enemyPaintOffsets(game.enemies)
-        paintHostileSignals(ctx,game,y=>y,[],offsets);paintRites(ctx,game,y=>y,offsets)
+        paintHostileSignals(ctx,game,y=>y,offsets);paintRites(ctx,game,y=>y,offsets)
       }
       scene.advance(1000/15,{speed})
       tick(game,speed/15)
@@ -134,19 +145,19 @@ test('同一合法战斗在绘制、关闭、跳过与双倍速下的完整存�
   for(const [mode,speed] of [['on',1],['on',2],['skip',2]])assert.deepEqual(finish(mode,speed),reference)
 })
 
-test('后段培养继续增长，新职业足额继承，重复材料按永久属性递减',()=>{
+test('后段培养继续增长，首个副职不再额外衰减，重复材料按永久属性递减',()=>{
   const game=createGame({mode:'endless',seed:4})
   game.wave=40;makeSchedule(game)
   const leader=addUnit(game,'knight','ally',1,{identity:{suit:'♠',rank:'2',pattern:'high'}})
   const donor=addUnit(game,'healer','ally',1,{identity:{suit:'♥',rank:'3',pattern:'pair'}})
   leader.atk=7200
   const warning=()=>mergeWarning(game,leader.id,donor.id,'profession')
-  assert.equal(warning().share,1)
+  assert.equal(warning().share,.5)
   leader.fusionJobs=[leader.jobId,donor.jobId]
-  assert.equal(warning().share,.5)
+  assert.equal(warning().share,.0375)
   leader.waveBonus={atk:900};leader.atk+=900
-  assert.equal(warning().share,.5)
+  assert.equal(warning().share,.0375)
   assert.ok(mergePreview(game,leader.id,donor.id,'profession').atk>leader.atk)
   assert.ok(developmentWave({...game,wave:80})>developmentWave(game))
-  assert.equal(mergeWarning({...game,mode:'standard',wave:12},leader.id,donor.id,'profession').share,1)
+  assert.equal(mergeWarning({...game,mode:'standard',wave:12},leader.id,donor.id,'profession').share,.075)
 })

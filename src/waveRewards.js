@@ -1,3 +1,4 @@
+import {advanceBook} from './orderBranches.js'
 import {energyLimit} from './legacyRun.js'
 import { JOKERS, JOKER_BY_ID } from './campaignRules.js'
 import { ORDER_BOOK, MAX_ORDER_LEVEL } from './orders.js'
@@ -25,7 +26,7 @@ export const WAVE_REWARDS = Object.freeze([
   reward('repair','恢复生命','♥','life',10,'instant',{kind:'repair',amount:LIFE_RULES.expansion},'missing-life','恢复至多 {amount} 点生命。'),
   reward('power','淬炼军团','♠','recruit',8,'permanent',{kind:'power',amount:.08,cap:1},'recruit-power-room','之后征募的士兵基础属性永久提高 {percent}%。'),
   reward('supply','战地补给','◇','supply',10,'mixed',{kind:'supply',gold:6,discards:1,cap:6},'always','获得 {gold} 金币；下一波额外免费换牌 +{discards}。'),
-  reward('enlist','收编枪兵','♠','recruit',7,'next',{kind:'enlist',pattern:'twoPair',cap:5},'enlist-room','下一波收编一名枪兵；满编时按征募规则转为集训经验。'),
+  reward('enlist','收编枪兵','♠','recruit',7,'next',{kind:'enlist',pattern:'twoPair',cap:5},'enlist-room','下一波收编一名枪兵；满编时可替换、融合或指定士兵集训。'),
   reward('discard-training','换牌教范','↺','permanent',5,'permanent',{kind:'maxDiscards',amount:1,cap:12},'max-discards-room','每波免费换牌次数永久 +{amount}，下波起生效。'),
   reward('energy-reservoir','军令储备','ϟ','permanent',5,'permanent',{kind:'maxEnergy',amount:2,cap:30},'max-energy-room','军令上限永久 +{amount}，并补充同等军令。'),
   reward('extra-hand','战前动员','✚','next-wave',7,'next',{kind:'next',bonus:'hands',amount:1,cap:3},'next-room','下一波额外出牌次数 +{amount}。'),
@@ -185,7 +186,7 @@ export function rewardAvailability(game,id) {
 }
 
 /** The persisted payload is the sole concrete target; there is no RNG here. */
-export function chooseWaveReward(game,id) {
+export function chooseWaveReward(game,id,branch) {
   if(!rewardAvailability(game,id).available)return false
   const offer=game.rewards.find(reward=>reward.id===id),payload=offer.payload,effect=WAVE_REWARD_BY_ID[id].effect
   if(effect.kind==='repair')restoreBase(game,payload.amount,{source:'reward',sourceId:id})
@@ -201,7 +202,7 @@ export function chooseWaveReward(game,id) {
     if(effect.kind==='supply'){gainGold(game,payload.gold);next.discards=Math.min(payload.cap,(next.discards || 0)+payload.discards)}
     else if(effect.kind==='enlist'){next.enlistPatterns ??= [];next.enlistPatterns.push(payload.pattern)}
     else next[payload.bonus]=Math.min(payload.cap,cleanNumber((next[payload.bonus] || 0)+payload.amount))
-  } else if(effect.kind==='handLevel')game.handLevels[payload.handKey]=Math.min(payload.cap,(game.handLevels[payload.handKey] || 1)+payload.amount)
+  } else if(effect.kind==='handLevel'){if(!advanceBook(game,payload.handKey,branch,{completeMissing:true}))return false}
   else if(effect.kind==='item') {
     const owned=game.jokers.find(item=>item.id===payload.itemId)
     if(owned)owned.quantity=(owned.quantity ?? 1)+payload.quantity

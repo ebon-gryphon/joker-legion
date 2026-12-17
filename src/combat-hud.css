@@ -1,0 +1,97 @@
+/* Battle chrome shares a single rail. Its second row follows the measured header height. */
+.combat-hud {
+  --hud-panel:#201b22; --hud-ink:#f1e5d4; --hud-muted:#c5b8aa; --hud-gold:#c9a46d;
+  --hud-border:#77604c; --hud-danger:#e08b91; --hud-heal:#9ac8af;
+  position:absolute;inset:var(--hud-top) var(--rim) auto;z-index:6;pointer-events:none;
+  color:var(--hud-ink);font-variant-numeric:tabular-nums
+}
+.hud-mark {display:inline-block;width:18px;height:16px;flex:none;vertical-align:middle}
+#app .combat-hud .field-head {
+  position:static;display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;
+  padding:6px 12px;min-height:44px;background:#201b22f2;color:var(--hud-ink);
+  border:0;border-block:1px solid var(--hud-border);box-shadow:none
+}
+#app .combat-hud .field-title,#app .combat-hud .resource-strip {
+  display:flex;align-items:center;width:auto;max-width:100%;min-width:0;min-height:0;
+  padding:0;margin:0;border:0;background:none;box-shadow:none;align-self:center
+}
+#app .combat-hud .field-title {gap:10px;flex-wrap:wrap}
+#app .combat-hud .wave-index {display:inline-flex;gap:3px;white-space:nowrap;color:var(--hud-muted);border:0;padding:0;font:13px/1.3 var(--sans,system-ui)}
+#app .combat-hud .wave-index b {color:var(--hud-gold);font-size:17px}
+#app .combat-hud .wave-heading {display:grid;gap:3px}
+#app .combat-hud h1 {font:750 clamp(16px,1.55vw,24px)/1.12 var(--serif);letter-spacing:.04em;color:var(--hud-ink);margin:0}
+#app .combat-hud .field-phase {font-size:12px;color:var(--hud-muted)}
+.combat-hud progress {display:block;appearance:none;border:0;border-radius:0;height:4px;width:100%;background:#56414a;color:var(--hud-danger)}
+.combat-hud progress::-webkit-progress-bar {background:#56414a}
+.combat-hud progress::-webkit-progress-value {background:var(--hud-danger)}
+.combat-hud progress::-moz-progress-bar {background:var(--hud-danger)}
+#app .combat-hud .hud-relics {display:flex;flex:0 1 auto;max-width:min(18vw,220px);overflow-x:auto;align-self:center;scrollbar-width:thin;pointer-events:auto}
+#app .combat-hud .hud-relics button {flex:none}
+#app .combat-hud .resource-strip {gap:8px 16px;flex-wrap:wrap;margin-inline-start:auto;justify-content:flex-start}
+#app .combat-hud .resource-strip>div {flex:0 0 auto;display:inline-flex;gap:6px;align-items:center;min-width:0;padding:0;border:0;background:none;box-shadow:none}
+#app .combat-hud .resource-label {display:flex;align-items:baseline;gap:5px;line-height:1.25;white-space:nowrap;color:var(--hud-muted);font-size:13px}
+#app .combat-hud .resource-label strong,#app .combat-hud .currency-resource strong {font:700 16px/1.2 ui-monospace,monospace;font-variant-numeric:tabular-nums;color:var(--hud-ink);white-space:nowrap}
+#app .combat-hud .resource-label small {display:inline;font-size:12px;color:var(--hud-muted)}
+#app .combat-hud .resource-track {height:3px;margin:3px 0 0;box-shadow:none}
+#app .combat-hud .base-track i {background:#d18a8d}
+#app .combat-hud .energy-track i {background:#bd9c69}
+.combat-hud .player-life-resource .hud-mark {color:#df9698}
+.combat-hud .energy-resource .hud-mark,.combat-hud .gold-resource .hud-mark {color:#ddb86b}
+.combat-hud .crystal-resource .hud-mark {color:#80cfdb}
+#app .combat-hud .currency-resource strong {min-width:3ch;text-align:start}
+#app .combat-hud .field-controls {display:flex;align-self:center;gap:4px}
+#app .combat-hud :is(.field-controls button,.scene-menu-key) {position:static;min-width:32px;min-height:32px;height:auto;width:auto;white-space:nowrap;padding:4px 9px;margin:0;font-size:13px;border:1px solid #66544e;box-shadow:none;background:#30292e;color:var(--hud-ink);border-radius:2px;text-shadow:none}
+#app .combat-hud button[aria-pressed=true] {border-color:var(--hud-gold)}
+#app .combat-hud button:focus-visible {outline:2px solid var(--hud-gold);outline-offset:1px}
+.combat-hud .hud-detail {display:flex;align-items:flex-start;justify-content:center;gap:4px 16px;flex-wrap:wrap;margin:4px 0 0}
+#app .combat-hud :is(.battle-topline,.boss-warning) {position:static;inset:auto;transform:none;width:auto;max-width:100%;display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;margin:0;min-height:26px;box-sizing:border-box}
+#app .combat-hud .battle-topline {gap:8px 12px;background:#201b22e8;padding:4px 10px}
+#app .combat-hud .battle-topline :is(.army-tag,.battle-timer) {display:inline-flex;align-items:baseline;gap:4px;min-width:0;padding:0;margin:0;border:0;background:none;color:var(--hud-muted);box-shadow:none;font:12px/1.35 system-ui}
+#app .combat-hud .battle-topline :is(b,small) {margin:0;color:inherit;font-size:inherit}
+#app .combat-hud .battle-topline b {color:var(--hud-ink);font-size:13px}
+#app .combat-hud .army-tag i {display:none}
+#app .combat-hud .battle-topline .payoff-button {position:static;transform:none;white-space:normal;overflow:visible;max-width:22ch;line-height:1.3}
+#app .combat-hud .boss-warning {padding:5px 10px;gap:4px 8px;background:#2c2026f5;color:var(--hud-ink);border:0;border-inline-start:3px solid #b56a77;text-align:start;font:13px/1.3 system-ui;box-shadow:none}
+#app .combat-hud .boss-warning strong {color:#f8c9c4;font:700 15px/1.25 var(--serif)}
+#app .combat-hud .boss-warning span {color:var(--hud-ink);font-size:13px}
+#app .combat-hud .boss-warning .hud-mark {color:var(--hud-danger);width:14px}
+#app .combat-hud .boss-warning progress {width:60px;height:5px}
+#app .scene-shell .hostile-cue {display:flex;align-items:center;gap:5px;color:#b3daca;font-variant-numeric:tabular-nums}
+#app .scene-shell .hostile-cue .hud-mark {width:13px}
+.enemy-sheet header{display:flex;align-items:center;gap:12px}.enemy-sheet h3{margin:0;font:700 22px var(--serif)}.enemy-sheet .enemy-portrait{width:54px;height:58px}
+@media(max-width:1100px){
+  #app .combat-hud .field-head {gap:4px 9px;padding:4px 7px}
+  #app .combat-hud .resource-strip {gap:5px 9px}
+  #app .combat-hud .field-phase,#app .combat-hud .energy-label-full {display:none}
+}
+@media(max-width:760px){
+  #app .combat-hud .field-head {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:5px 8px}
+  #app .combat-hud .field-title {grid-area:1/1;gap:6px}
+  #app .combat-hud .field-controls {grid-area:1/2;justify-self:end}
+  #app .combat-hud .scene-menu-key {grid-area:1/3}
+  #app .combat-hud .resource-strip {grid-area:2/1/3/4;margin:0;justify-self:start;gap:5px 10px}
+  #app .combat-hud .hud-relics {grid-area:3/1/4/4;max-width:100%;justify-self:start}
+  #app .combat-hud .hud-relics button {height:22px;width:24px}
+  #app .combat-hud .resource-label {font-size:12px}
+  #app .combat-hud .resource-label strong,#app .combat-hud .currency-resource strong {font-size:14px}
+  #app .combat-hud .hud-mark {width:13px;height:12px}
+  .combat-hud .hud-detail {gap:3px;justify-content:flex-end}
+}
+@media(max-height:500px) and (min-width:761px) {
+  #app .combat-hud .field-head {min-height:32px;gap:4px 8px;padding:2px 6px}
+  #app .combat-hud .hud-relics {max-width:88px}
+  #app .combat-hud .hud-relics button {height:24px;width:23px}
+  #app .combat-hud .resource-strip {gap:8px}
+  .combat-hud .hud-detail {gap:6px}
+}
+@media(min-width:1101px) {
+  .combat-hud:has(.boss-warning) .hud-detail {justify-content:flex-start;padding-inline-start:max(132px,8vw)}
+  .combat-hud .boss-warning {order:-1}
+}
+
+#app .combat-hud .currency-resource {pointer-events:auto}
+#app .field-stage .bell-alert {width:max-content;max-width:calc(100% - 24px);padding:4px 9px;gap:6px;border:0;border-inline-start:2px solid #a7906c;background:#231e22ec;box-shadow:none}
+#app .bell-alert .enemy-portrait {width:24px;height:27px}
+#app .bell-alert strong,#app .bell-alert small {font:12px/1.35 system-ui;color:#e8dbbf}
+#app .bell-alert small {color:#c8bcaa}
+#app .combat-hud .player-life-warning {position:static;padding:2px 0;border:0;background:none;color:var(--hud-danger);font:600 12px/1.3 system-ui}

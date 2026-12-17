@@ -66,6 +66,11 @@ export async function checkLegacyBrowser({folder,run,send,click,button,boot,stat
   // Resume the same persisted battle again, independently of the already rendered terminal receipt.
   await button('.result-modal','再开一局');await boot('legacy-final')
   await button('.field-controls','继续')
+  // This is a full normal-speed boss fight, not the near-end checkpoint.
+  // Wait for the simulation to finish before timing the receipt render.
+  for(let i=0;i<900 && await state('g.phase')==='battle';i++)
+    await new Promise(resolve=>setTimeout(resolve,100))
+  assert.equal(await state('g.phase'),'won')
   await wait('!!document.querySelector(".legacy-result strong")')
   assert.deepEqual(await profile(),credited)
   // Two live cover screens quote the same next level. Only one transaction may buy it.

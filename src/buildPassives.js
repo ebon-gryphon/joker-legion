@@ -115,6 +115,9 @@ export function scoreBuildBonuses(game,key){
     reason:!previous?'本波尚无上一成功牌型。':id==='same-hand'?(previous===key?'与上一成功牌型相同。':'本手变换牌型，连奏重置。'):(previous!==key?'与上一成功牌型不同。':'与上一成功牌型相同，变奏未触发。')}))
 }
 export const scaleBuildOrder=(bonus,factor)=>Object.fromEntries(Object.entries(bonus).map(([key,value])=>[key,Math.round(value*factor)]))
+export function trainingOffer(base,instructor){
+  return instructor ? Math.floor(base*(1+rule('reserve-instructor').percent)) : base
+}
 export function planBuildPassives(game,{key,cards,scoring,cost,trainingXp=0,waiting=false,trainer=null}={}){
   const c=waveState(game).counters,suits=Object.fromEntries(['♠','♥','♣','♦'].map(suit=>[suit,scoring.filter(card=>card.suit===suit).length]))
   const fiveRule=rule('five-card-order'),lightRule=rule('light-march'),diamondRule=rule('diamond-return'),instructorRule=rule('reserve-instructor')
@@ -124,7 +127,7 @@ export function planBuildPassives(game,{key,cards,scoring,cost,trainingXp=0,wait
   const diamond=hasBuildPassive(game,'diamond-return')&&available(c,'diamond-return','diamondReturnUsed')&&suits['♦']>=diamondRule.minScoring
   const diamondRefund=diamond?Math.min(diamondRule.cap,suits['♦']*diamondRule.perCard,remaining):0
   const instructor=hasBuildPassive(game,'reserve-instructor')&&!waiting&&!!trainer&&trainingXp>0
-  const boostedXp=instructor?Math.floor(trainingXp*(1+instructorRule.percent)):trainingXp,xpSpace=Math.max(0,999-(trainer?.trainingXp || 0)),extraXp=Math.max(0,Math.min(xpSpace,boostedXp)-Math.min(xpSpace,trainingXp))
+  const boostedXp=trainingOffer(trainingXp,instructor),xpSpace=Math.max(0,999-(trainer?.trainingXp || 0)),extraXp=Math.max(0,Math.min(xpSpace,boostedXp)-Math.min(xpSpace,trainingXp))
   const rows=(game.buildPassives?.ids || []).map(id=>({id,label:BUILD_PASSIVE_BY_ID[id].name,eligible:false,applied:false,reason:'本手未满足此被动的触发条件。'}))
   const set=(id,applied,reason,potential={})=>{const row=rows.find(row=>row.id===id);if(row)Object.assign(row,{eligible:applied,applied,reason,potential})}
   for(const row of scoreBuildBonuses(game,key))set(row.id,row.applied,row.reason,{scorePercent:row.applied?row.percent:0})

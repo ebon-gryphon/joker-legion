@@ -1,5 +1,5 @@
 // Pre-existing troops for isolated combat, forge and save-game tests.
-import { addUnit, setFormation } from './engine.js'
+import { addUnit, setFormation,resolveRecruit,deploy } from './engine.js'
 import { REGIMENTS } from './orders.js'
 
 export function fixtureCompany(game, type) {
@@ -15,4 +15,11 @@ export function fixtureCompany(game, type) {
   setFormation(game, original === 'guard' ? 'hunt' : 'guard')
   setFormation(game, original)
   return true
+}
+
+// Explicit historical strategy for scenarios testing downstream orders, training or reserves.
+export function deployAndAssign(game) {
+  if(!deploy(game))return false
+  const p=game.pendingRecruit
+  return !p || resolveRecruit(game,p.unit.id,p.unit.grade===4?'reserve':'training',p.preview.trainerId)
 }

@@ -1,6 +1,7 @@
+import {deployAndAssign} from './armyFixtures.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createGame,addUnit,deploy,previewHand,beginBattle,tick,setOrderTarget,designateChampion,forgeUnit,snapshotGame,restoreGame} from './engine.js'
+import {createGame,addUnit,previewHand,beginBattle,tick,setOrderTarget,designateChampion,forgeUnit,snapshotGame,restoreGame} from './engine.js'
 import {planHand} from './handPlan.js'
 import {handScore,scoringHand} from './orders.js'
 import {BUILD_PASSIVES,describeBuildPassive,createBuildState,resetBuildWave,validBuildState,validBuildUnitStats,acquireBuildPassive,syncBuildUnitStats,unmodifiedBuildStat,applyBuildPassiveAttack} from './buildPassives.js'
@@ -39,19 +40,19 @@ test('the twelve unique rules have pure previews; only successful deploy advance
  const g=game();own(g,'same-hand','varied-hand');deal(g,['♠2'])
  const before=snapshotGame(g)
  for(let i=0;i<4;i++){assert.equal(previewHand(g).score.total,rawScore(g));assert.deepEqual(snapshotGame(g),before)}
- assert.ok(deploy(g));assert.equal(g.buildPassives.wave.previousHand,'high')
+ assert.ok(deployAndAssign(g));assert.equal(g.buildPassives.wave.previousHand,'high')
  deal(g,['♣2']);g.waveBonuses.active.firstScorePercent=.25
  const raw=rawScore(g),p=previewHand(g)
  assert.equal(p.score.total,Math.floor(raw*(1+.25+.2)));assert.equal(p.score.rewardPercent,.45)
  assert.ok(p.score.total>raw+Math.floor(raw*.25)+Math.floor(raw*.2),'combine percentages before a single rounding')
  assert.deepEqual(p.scoreTrace.finalBonus.sources.map(row=>row.id),['wave-first-score','same-hand'])
  assert.equal(p.scoreTrace.steps.filter(step=>step.kind==='scoreBonus').length,1)
- assert.ok(deploy(g));assert.equal(g.lastDeploy.score,p.score.total);assert.equal(g.waveBonuses.active.firstScorePercent,0)
+ assert.ok(deployAndAssign(g));assert.equal(g.lastDeploy.score,p.score.total);assert.equal(g.waveBonuses.active.firstScorePercent,0)
  deal(g,['♥4','♦4']);const varied=previewHand(g)
  assert.equal(varied.score.total,Math.floor(rawScore(g)*1.2));assert.equal(varied.scoreTrace.finalBonus.sources[0].id,'varied-hand')
  const pending=snapshotGame(g);g.energy=0;const failed=snapshotGame(g)
- assert.equal(deploy(g),false);assert.deepEqual(snapshotGame(g),failed);assert.equal(g.buildPassives.wave.previousHand,'high')
- g.energy=pending.energy;assert.ok(deploy(g));assert.equal(g.buildPassives.wave.previousHand,'pair')
+ assert.equal(deployAndAssign(g),false);assert.deepEqual(snapshotGame(g),failed);assert.equal(g.buildPassives.wave.previousHand,'high')
+ g.energy=pending.energy;assert.ok(deployAndAssign(g));assert.equal(g.buildPassives.wave.previousHand,'pair')
  assert.equal(event(g,'same-hand').length,1);assert.equal(event(g,'varied-hand').length,1)
  const counts=clone(g.buildPassives.counts);g.wave++;resetBuildWave(g)
  assert.equal(g.buildPassives.wave.previousHand,null);assert.deepEqual(g.buildPassives.counts,counts);assert.deepEqual(g.buildPassives.events,[])
@@ -62,13 +63,13 @@ test('same-wave refund sources share the actual cost cap and failed previews nev
  const g=game();own(g,'light-march','diamond-return');deal(g,['♦2'])
  const before=snapshotGame(g),p=previewHand(g)
  assert.equal(p.buildPlan.light,1);assert.equal(p.buildPlan.diamondRefund,1);assert.deepEqual(snapshotGame(g),before)
- assert.ok(deploy(g));assert.equal(g.energy,16)
+ assert.ok(deployAndAssign(g));assert.equal(g.energy,16)
  assert.deepEqual(event(g,'light-march').map(row=>row.effects.energyRefund),[1])
  assert.deepEqual(event(g,'diamond-return').map(row=>row.effects.energyRefund),[1])
  delete g.buildPassives.wave.counters.uses
  assert.ok(validBuildState(g.buildPassives));assert.equal(previewHand(g,[g.hand[0].id]).buildPlan.diamond,false)
- deal(g,['♦3']);assert.ok(deploy(g));assert.equal(g.energy,15)
- deal(g,['♦4']);assert.ok(deploy(g));assert.equal(g.energy,13)
+ deal(g,['♦3']);assert.ok(deployAndAssign(g));assert.equal(g.energy,15)
+ deal(g,['♦4']);assert.ok(deployAndAssign(g));assert.equal(g.energy,13)
  assert.equal(g.buildPassives.wave.counters.lightMarchUses,2);assert.equal(g.buildPassives.wave.counters.diamondReturnUsed,true)
  assert.equal(event(g,'diamond-return').length,1)
 })
@@ -76,7 +77,7 @@ test('same-wave refund sources share the actual cost cap and failed previews nev
 test('a paid free hand refunds zero, preserves light-march uses, and honestly consumes the first diamond opportunity',()=>{
  const g=game();own(g,'light-march','diamond-return');g.paidHandsLeft=1;deal(g,['♦2'])
  const p=previewHand(g);assert.equal(p.cost,0);assert.equal(p.buildPlan.light,0);assert.equal(p.buildPlan.diamondRefund,0)
- assert.ok(deploy(g));assert.equal(g.energy,16);assert.equal(g.buildPassives.wave.counters.lightMarchUses,0)
+ assert.ok(deployAndAssign(g));assert.equal(g.energy,16);assert.equal(g.buildPassives.wave.counters.lightMarchUses,0)
  const e=event(g,'diamond-return')[0];assert.equal(e.effects.energyRefund,0);assert.equal(e.effective,false)
  assert.ok(g.lastDeploy.scoreTrace.passives.find(row=>row.id==='diamond-return').actual.reason.includes('0'))
 })
@@ -87,7 +88,7 @@ test('five-card orders apply once before the captain-only multiplier and respect
  deal(g,['♠2','♥3','♣4','♦5','♠6']);const base=previewHand(g).bonus
  own(g,'five-card-order','captain-orders');const p=previewHand(g)
  for(const [key,value] of Object.entries(base)){assert.equal(p.bonus[key],Math.round(value*1.25));assert.equal(p.captainBonus[key],Math.round(p.bonus[key]*1.3))}
- const a=clone(captain),b=clone(other);assert.ok(deploy(g))
+ const a=clone(captain),b=clone(other);assert.ok(deployAndAssign(g))
  assert.equal(captain.atk-a.atk,p.captainBonus.force || 0);assert.equal(other.atk-b.atk,p.bonus.force || 0)
  assert.equal(captain.period,Math.max(.35,a.period*(1-(p.captainBonus.haste || 0)/100)))
  assert.equal(event(g,'captain-orders').length,1);assert.deepEqual(event(g,'captain-orders')[0].targetIds,[captain.id])
@@ -97,17 +98,17 @@ test('five-card orders apply once before the captain-only multiplier and respect
 
 test('black suits count scoring spades only, and the first qualifying hand shields only actual field iron troops',()=>{
  const g=game(),iron=troop(g),ranger=troop(g,'ranger');own(g,'spade-law')
- deal(g,['♠9','♠10']);assert.equal(previewHand(g).scoringIds.length,1);assert.ok(deploy(g));assert.equal(iron.shield,0)
- deal(g,['♠2','♥2','♣2','♠3','♥3']);assert.ok(deploy(g))
+ deal(g,['♠9','♠10']);assert.equal(previewHand(g).scoringIds.length,1);assert.ok(deployAndAssign(g));assert.equal(iron.shield,0)
+ deal(g,['♠2','♥2','♣2','♠3','♥3']);assert.ok(deployAndAssign(g))
  assert.equal(iron.shield,18);assert.equal(ranger.shield,0)
  const row=event(g,'spade-law')[0];assert.ok(row.targetIds.includes(iron.id));assert.ok(!row.targetIds.includes(ranger.id))
  const total=row.targetIds.length*18;assert.equal(row.effects.shield,total)
- deal(g,['♠4','♥4','♣4','♠5','♥5']);assert.ok(deploy(g));assert.equal(iron.shield,18);assert.equal(event(g,'spade-law').length,1)
+ deal(g,['♠4','♥4','♣4','♠5','♥5']);assert.ok(deployAndAssign(g));assert.equal(iron.shield,18);assert.equal(event(g,'spade-law').length,1)
 })
 
 test('heart-oath buffs current and future healer-regiment healing, caps actual benefit, and resets next wave',()=>{
  const g=game(),priest=troop(g,'healer'),target=troop(g);own(g,'heart-oath')
- deal(g,['♥2','♠2','♣2','♥3','♦3']);assert.ok(deploy(g))
+ deal(g,['♥2','♠2','♣2','♥3','♦3']);assert.ok(deployAndAssign(g))
  target.hp=target.maxHp-30;assert.equal(healUnit(g,target,10,0,priest),12)
  assert.equal(event(g,'heart-oath').at(-1).effects.extraHealing,2)
  target.hp=target.maxHp-5;assert.equal(healUnit(g,target,10,0,priest),5)
@@ -119,7 +120,7 @@ test('heart-oath buffs current and future healer-regiment healing, caps actual b
 
 test('club-hunt emits one real extra missile per field ranger and does not claim overkill as damage',()=>{
  const g=game(),ranger=troop(g,'ranger');own(g,'club-hunt')
- deal(g,['♣2','♠2','♥2','♣3','♦3']);assert.ok(deploy(g))
+ deal(g,['♣2','♠2','♥2','♣3','♦3']);assert.ok(deployAndAssign(g))
  g.schedule=[{at:0,type:'raider'}];assert.ok(beginBattle(g))
  const target=g.enemies[0];target.x=ranger.x+20;target.y=ranger.y;target.hp=target.maxHp=10000;target.atk=0;target.speed=0;ranger.cooldown=0
  tick(g,.05)
@@ -146,11 +147,11 @@ test('reserve-instructor affects real full-army XP only, respects 999, and leave
  const trainer=g.allies.find(unit=>unit.id===p.trainerId);trainer.trainingXp=998
  const capped=previewHand(g);assert.equal(capped.scoreTrace.recruit.xp,1)
   assert.equal(capped.scoreTrace.passives.find(row=>row.id==='reserve-instructor').potential.xpGain,0)
- assert.ok(deploy(g));assert.equal(trainer.trainingXp,999)
+ assert.ok(deployAndAssign(g));assert.equal(trainer.trainingXp,999)
  assert.equal(event(g,'reserve-instructor').at(-1).effects.xpGain,0)
  g.energy=16;g.handsLeft=2;deal(g,['♦2','♦3','♦4','♦5','♦6'])
  const reserve=planHand(g,g.selected,true);assert.equal(reserve.waiting,true);assert.equal(reserve.trainingXp,0);assert.equal(reserve.buildPlan.instructor,false)
- const count=event(g,'reserve-instructor').length;assert.ok(deploy(g));assert.equal(g.reserves.length,1);assert.equal(event(g,'reserve-instructor').length,count)
+ const count=event(g,'reserve-instructor').length;assert.ok(deployAndAssign(g));assert.equal(g.reserves.length,1);assert.equal(event(g,'reserve-instructor').length,count)
 })
 
 test('reserve-instructor gives a positive real fifty-percent training gain before the experience cap',()=>{
@@ -158,7 +159,7 @@ test('reserve-instructor gives a positive real fifty-percent training gain befor
  own(g,'reserve-instructor');deal(g,['♠2'])
  const p=planHand(g,g.selected,true),trainer=g.allies.find(unit=>unit.id===p.trainerId),before=trainer.trainingXp
  const base=p.buildPlan.baseTrainingXp,expected=Math.floor(base*1.5)
- assert.ok(expected>base);assert.ok(deploy(g));assert.equal(trainer.trainingXp-before,expected)
+ assert.ok(expected>base);assert.ok(deployAndAssign(g));assert.equal(trainer.trainingXp-before,expected)
  const actual=event(g,'reserve-instructor').at(-1)
  assert.equal(actual.effects.xpGain,expected-base);assert.equal(actual.effects.totalXp,expected);assert.equal(actual.effective,true)
 })
@@ -208,14 +209,14 @@ test('a real blade-oil training order recalculates the permanent modifier once w
  for(let i=0;i<5;i++)troop(g,'knight',4)
  g.selected=[g.hand[0].id];const p=previewHand(g),trainer=g.allies.find(unit=>unit.id===p.trainerId)
  assert.equal(p.waiting,false);assert.ok(trainer);const before=unmodifiedBuildStat(trainer,'atk')
- assert.ok(deploy(g));assert.ok(unmodifiedBuildStat(trainer,'atk')>=before+3)
+ assert.ok(deployAndAssign(g));assert.ok(unmodifiedBuildStat(trainer,'atk')>=before+3)
  assert.ok(g.allies.every(validBuildUnitStats));assert.equal(g.jokers.some(item=>item.id==='blade-oil'),false)
 })
 
 test('accepted traces and reports retain real passive events, all sources of one final-score addition and read-only state',()=>{
- const g=game('passive-report');own(g,'same-hand','light-march','diamond-return');deal(g,['♠2']);assert.ok(deploy(g))
+ const g=game('passive-report');own(g,'same-hand','light-march','diamond-return');deal(g,['♠2']);assert.ok(deployAndAssign(g))
  g.waveBonuses.active.firstScorePercent=.25;deal(g,['♦3']);const before=snapshotGame(g),p=previewHand(g)
- assert.deepEqual(snapshotGame(g),before);assert.ok(deploy(g));const trace=g.lastDeploy.scoreTrace
+ assert.deepEqual(snapshotGame(g),before);assert.ok(deployAndAssign(g));const trace=g.lastDeploy.scoreTrace
  assert.ok(validOrderScoreTrace(trace,true));assert.equal(trace.finalScore,p.score.total)
  assert.equal(trace.chipsBeforeMult*trace.mult+trace.finalBonus.amount,trace.finalScore)
  assert.equal(trace.finalBonus.sources.length,2);assert.equal(trace.passives.find(row=>row.id==='diamond-return').actual.effects.energyRefund,1)

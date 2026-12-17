@@ -72,7 +72,7 @@ export function createAudio() {
     setVolume(value) { volume=Math.max(0,Math.min(1,value)); if(output)output.gain.setTargetAtTime(volume,context.currentTime,.02) },
     setScore(scene, quiet) {
       score = scene; subdued = quiet
-      music?.select(scene, quiet)
+      music?.select(score, subdued)
     },
     setEnabled(value) {
       enabled = value

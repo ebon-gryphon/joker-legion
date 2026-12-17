@@ -76,7 +76,7 @@ test('victory regroups everyone without a casualty trigger, but learned orders, 
   assert.equal(buyJoker(game,game.shop[0]),false)
   assert.ok(claimTestReward(game,'supply'))
   const gold=game.gold
-  assert.ok(trainOrder(game,'pair')); assert.equal(game.handLevels.pair,2); assert.equal(game.gold,gold-5)
+  assert.ok(trainOrder(game,'pair','rescue')); assert.equal(game.handLevels.pair,2); assert.equal(game.gold,gold-5)
   const trained=snapshotGame(game)
   assert.equal(trainOrder(game,'fullHouse'),false); assert.deepEqual(snapshotGame(game),trained)
   const copy=restoreGame(trained)

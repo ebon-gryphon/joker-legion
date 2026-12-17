@@ -1,6 +1,7 @@
+import {deployAndAssign} from './armyFixtures.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createGame,previewHand,deploy,snapshotGame,restoreGame,addUnit,forgeUnit} from './engine.js'
+import {createGame,previewHand,snapshotGame,restoreGame,addUnit,forgeUnit} from './engine.js'
 import {JOKER_BY_ID} from './campaignRules.js'
 import {deriveDeployFacts,deriveAscendFacts} from './presentationFacts.js'
 import {recruitmentView,orderRecipientViews,orderRecipientHeading} from './presentationViews.js'
@@ -21,7 +22,7 @@ test('cinematic is explicit, preserves ordinary duration, and gives high hands s
     assert.equal(sequenceStateAt(cinematic,final.start+.01).focus,'final-score')
     assert.equal(sequenceStateAt(cinematic,final.start+.01).displayScore,trace.finalScore)
   }
-  const g=createGame();choose(g,['♠2','♥2','♣2','♦3','♠3']);assert.ok(deploy(g))
+  const g=createGame();choose(g,['♠2','♥2','♣2','♦3','♠3']);assert.ok(deployAndAssign(g))
   const sequence=buildScoreSequence(g.lastDeploy.scoreTrace,{cinematic:true})
   assert.ok(sequence.duration>=1800 && sequence.duration<=2400)
   assert.ok(sequence.steps.find(s=>s.id==='final-score').end-sequence.steps.find(s=>s.id==='final-score').start>=240)
@@ -79,7 +80,7 @@ test('recruit reveal uses actual field, reserve and training facts without inven
     const g=createGame({seed:'ordinary-training'})
     if(status!=='fielded')army(g)
     if(status==='reserve')own(g,'score-chalk',400)
-    choose(g,['♠2']);const before=snapshotGame(g);assert.ok(deploy(g))
+    choose(g,['♠2']);const before=snapshotGame(g);assert.ok(deployAndAssign(g))
     const facts=deriveDeployFacts(before,snapshotGame(g)),saved=JSON.stringify(facts),view=recruitmentView(facts)
     assert.equal(view.status,status)
     if(status==='fielded')assert.ok(view.unitId && g.allies.some(u=>u.id===view.unitId))
@@ -93,7 +94,7 @@ test('recruit reveal uses actual field, reserve and training facts without inven
 
 test('actual order recipients show observed whole-play values and preserve unknown new-recruit baselines',()=>{
   const g=createGame();addUnit(g,'knight','ally',1,{identity:{suit:'♠',rank:'3'}});choose(g,['♠2'])
-  const before=snapshotGame(g);assert.ok(deploy(g));const facts=deriveDeployFacts(before,snapshotGame(g)),saved=JSON.stringify(facts)
+  const before=snapshotGame(g);assert.ok(deployAndAssign(g));const facts=deriveDeployFacts(before,snapshotGame(g)),saved=JSON.stringify(facts)
   assert.deepEqual(orderRecipientViews(facts,{revealed:false}),[])
   const rows=orderRecipientViews(facts),old=rows.find(r=>!r.isNew),fresh=rows.find(r=>r.isNew)
   assert.ok(old.effects.some(e=>e.delta>0))
@@ -125,7 +126,7 @@ test('independent real quality-fusion receipts reveal mythic identity and actual
 })
 
 test('all cinematic and reveal reads leave the committed expedition and saved snapshot unchanged',()=>{
-  const g=createGame();choose(g,['♠8','♥8']);const before=snapshotGame(g);assert.ok(deploy(g))
+  const g=createGame();choose(g,['♠8','♥8']);const before=snapshotGame(g);assert.ok(deployAndAssign(g))
   const committed=snapshotGame(g),facts=deriveDeployFacts(before,committed)
   let playback=createScorePlayback(facts.scoreTrace,{cinematic:true})
   for(let i=0;i<90;i++)playback=advanceScorePlayback(playback,16,{speed:i>30?2:1,paused:i<10}).playback

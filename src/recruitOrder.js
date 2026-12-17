@@ -1,35 +1,39 @@
+import {issueEscort} from './escort.js'
+import {beginBranchOrder,applyBranchToMember,finishBranchOrder} from './orderBranchCombat.js'
+import {FIELD_LIMIT, HEART_ENGINE} from './campaignRules.js'
 import { waveChange } from './standingArmy.js'
 import { planHand } from './handPlan.js'
 import { selectedCards, playedFace, replenish } from './deck.js'
-import { ORDER_BOOK, REGIMENTS, describeBonus } from './orders.js'
+import { ORDER_BOOK, REGIMENTS, describeBonus, scoringHand, echoOrderBonus } from './orders.js'
 import { log, effect, uid, owns, spendCharge, trigger, gainGold } from './gameState.js'
-import { addUnit, arrangeCamp } from './campArmy.js'
-import { grantExperience } from './training.js'
+import { addUnit, arrangeCamp, forgeUnit, drill, drillPreview,contractedUnit,deliverEnlistments } from './campArmy.js'
+import {mergeKind,mergePreview,FUSION_COST} from './forge.js'
+import {inheritancePlan} from './talents.js'
+import { grantTraining, soldierValue } from './training.js'
+import { CAPTAIN, fieldCaptain, captainOrder } from './captainOrders.js'
 import { QUALITIES } from './quality.js'
 import { settleDeaths, healUnit } from './combatHealth.js'
+import { prepareRedEcho } from './redEcho.js'
+import { prepareIronBanner } from './ironBanner.js'
 import { ROYAL_MARCHES } from './jobs.js'
 import { applyRecruitItems,applyLifeRecruitItems } from './itemEffects.js'
+import { diamondGold, diamondTrace } from './itemTrace.js'
 import { recordOrder, recruitmentOutcome } from './combatStats.js'
 import { resolveScoreTrace } from './scoreBreakdown.js'
 import { displayName } from './soldierIdentity.js'
-import {commitBuildPassives,hasBuildPassive,scaleBuildOrder,recordBuildPassiveEvent,withBuildStatMutation,BUILD_PASSIVE_BY_ID} from './buildPassives.js'
+import {commitBuildPassives,hasBuildPassive,scaleBuildOrder,recordBuildPassiveEvent,withBuildStatMutation,trainingOffer,BUILD_PASSIVE_BY_ID} from './buildPassives.js'
 
 export function deploy(game) {
   return issueOrder(game, null)
 }
 
-export function echoOrderBonus(bonus) {
-  return Object.fromEntries(Object.entries(bonus).map(([key,value]) => [key,Math.floor(value / 2)]))
-}
+export {echoOrderBonus}
 
 export function issueOrder(game, secondary) {
-  const preview = planHand(game,game.selected,true)
+  const preview = planHand(game,game.selected,true,{secondary})
   if (!preview.canDeploy) return false
   const passiveCursor=game.buildPassives?.events.length || 0
   const cards = selectedCards(game, game.selected).map(card => playedFace(game, card))
-  const actualItems=new Map((preview.scoreTrace?.items || []).map(item=>[item.id,{id:item.id,triggered:false,effective:false,reason:item.reason,effects:{}}]))
-  const itemCursor=game.combatLedger?.itemEvents?.length || 0
-  const baseStar=Math.max(1,preview.returning?game.champion?.level || 1:1,preview.royalOrder?3:1)
   spendCharge(game,'score-ticket')
   game.handsLeft--
   if(game.waveBonuses?.active)game.waveBonuses.active.firstScorePercent=0
@@ -52,30 +56,158 @@ export function issueOrder(game, secondary) {
     game.stats.bestHand = preview.name
   }
   const joined = preview.recruits.map(recruit => addUnit(game, recruit.type, 'ally', recruit.level, { identity: recruit }))
-  let reserveUnit = null
-  if (preview.waiting) {
-    const recruit = preview.reserve[0]
-    reserveUnit = addUnit(game,recruit.type,'ally',recruit.level,{identity:recruit,reserve:true})
+  if(!joined.length){
+    const recruit=preview.reserve[0]
+    const unit=contractedUnit(game,recruit,'contract-'+game.stats.deploys,preview.waiting)
+    game.pendingRecruit={unit,preview,secondary,cards,passiveCursor}
+    consumeCards(game)
+    return true
   }
-  const trainer = game.allies.find(u => u.id === preview.trainerId) || joined[preview.trainerRecruit]
-  const trainingBefore = trainer?.trainingXp || 0
-  if (preview.trainingXp && trainer) {
-    grantExperience(game,trainer,preview.trainingXp)
-    const gained=trainer.trainingXp-trainingBefore
-    effect(game,'burst',trainer.x,trainer.y, gained?'+'+gained+'经验':'经验已满','#efce81')
-  }
-  commitBuildPassives(game,preview,{trainer,trainingBefore,trainingAfter:trainer?.trainingXp || 0})
-  if (preview.march) applyRoyalMarch(game, preview.marchSuit)
-  const echo = secondary && echoOrderBonus(preview.bonus)
-  applyRegimentOrder(game, preview, joined, secondary, echo)
-  applyRecruitRelics(game, preview, cards, joined[0] || trainer,actualItems)
-  const itemRecipient=joined[0] || (preview.waiting ? game.reserves.at(-1) : trainer)
-  if(itemRecipient)withBuildStatMutation(game,itemRecipient,()=>applyRecruitItems(game,itemRecipient))
+  return finishOrder(game,preview,cards,joined,{secondary,passiveCursor})
+}
+
+function consumeCards(game){
   const ids = new Set(game.selected)
   if (ids.has(game.palmedCard?.id)) game.palmedCard = null
   game.hand = game.hand.filter(card => !ids.has(card.id))
   game.selected = []
   replenish(game)
+}
+
+export function pendingMerge(game,targetId){
+  const unit=game.pendingRecruit?.unit,target=game.allies.find(u=>u.id===targetId)
+  if(!unit||!target)return null
+  const kind=mergeKind(target,unit) || 'drill'
+  if(kind==='drill'){
+    const plan=drillPreview(game,unit.id,targetId)
+    return plan?{kind,cost:0,result:plan.result}:null
+  }
+  const result=mergePreview(game,target.id,unit.id,kind)
+  return result?{kind,cost:kind==='profession'?FUSION_COST:0,result}:null
+}
+
+// A shortcut is an explicit decision about this recruit, never a standing order.
+export function quickFusionOffer(game,targetId) {
+  if(!targetId)return {reason:'请选择本次融合的主兵。'}
+  const target=game.allies.find(u=>u.id===targetId)
+  if(!target || target.hp<=0 || target.echoUntil)return {reason:'上次主兵已离阵，请重新选择。'}
+  if(target.locked)return {reason:'主兵已锁定，请重新选择。'}
+  if(game.phase!=='ready' || !game.pendingRecruit || game.allies.length<FIELD_LIMIT)return {reason:'当前没有满编融合可处理。'}
+  const merge=pendingMerge(game,targetId)
+  if(!merge)return {reason:'这两名士兵当前无法融合，请重新选择。'}
+  if(game.gold<merge.cost)return {reason:'融合还缺 '+(merge.cost-game.gold)+' 金币。'}
+  return {target,merge}
+}
+
+// Only a newly fielded regiment that could not be selected before playing
+// the hand may take the original order. Never add an order or move the echo.
+export function replacementOrder(game,retiringId){
+  const pending=game.pendingRecruit
+  if(game.phase!=='ready' || !pending?.preview || pending.source==='enlist')return null
+  const {unit,preview,secondary,cards}=pending
+  const army=game.allies.filter(u=>u.hp>0 && !u.dead && u.echoUntil==null)
+  const retiring=army.find(u=>u.id===retiringId)
+  if(!retiring || retiring.locked || retiring.standard || retiring.command || army.length<FIELD_LIMIT ||
+    unit.hp<=0 || unit.dead || unit.echoUntil!=null || !Object.hasOwn(REGIMENTS,unit.type) ||
+    unit.type===secondary || unit.type===preview.target || army.some(u=>u.type===unit.type))return null
+  return {
+    target:unit.type,original:preview.target,
+    remaining:army.filter(u=>u.id!==retiringId && u.type===preview.target).length,
+    royal:scoringHand(cards).royal,
+  }
+}
+
+export function resolveRecruit(game,id,action,targetId,choice){
+  const pending=game.pendingRecruit
+  if(game.phase!=='ready'||!pending||pending.unit.id!==id)return false
+  const {unit,preview,secondary,cards}=pending
+  const target=game.allies.find(u=>u.id===targetId && u.hp>0 && !u.echoUntil)
+  let redirect
+  if(choice && Object.hasOwn(choice,'orderTarget')){
+    if(action!=='replace')return false
+    redirect=replacementOrder(game,targetId)
+    if(!redirect || choice.orderTarget!==redirect.target)return false
+  }
+  const xpBefore=target?.trainingXp || 0
+  const starBefore=target?.level
+  if(action==='quick-fusion'){
+    if(choice?.id || choice?.replace || quickFusionOffer(game,targetId).reason)return false
+    action='fusion'
+    choice={skip:true}
+  }
+  if(action==='reserve'){if(unit.grade!==4)return false}
+  else if(!target)return false
+  else if(action==='replace'){
+    if(target.locked || target.standard || target.command)return false
+  }else if(action==='fusion'){
+    const merge=pendingMerge(game,targetId)
+    if(!merge || game.gold<merge.cost || !inheritancePlan(target,unit,choice,merge.result.grade ?? target.grade).ok)return false
+    if(!(merge.kind==='drill'?drill(game,id,targetId,choice,true):forgeUnit(game,targetId,id,merge.kind,choice,true)))return false
+    game.lastRecruitFusionLeaderId=targetId
+  }else if(action!=='training')return false
+  game.pendingRecruit=null
+  let joined=[]
+  if(action==='reserve' || action==='replace')game.stats.summoned++
+  if(action==='reserve')game.reserves.push(unit)
+  if(action==='replace'){
+    const index=game.allies.indexOf(target)
+    unit.campSpot=target.campSpot || {x:target.x,y:target.y}
+    game.allies.splice(index,1,unit)
+    joined=[unit]
+  }
+  if(pending.source==='enlist'){
+    if(action==='training')grantTraining(game,target,soldierValue(unit))
+    log(game,'收编'+displayName(unit)+' · '+({replace:'替换上阵',training:'集训',fusion:'用作融合材料'}[action])+' → '+displayName(target),'good')
+    arrangeCamp(game);deliverEnlistments(game)
+    return true
+  }
+  const plan={...preview,waiting:action==='reserve',trainingXp:0,trainerName:null,buildPlan:{...preview.buildPlan,instructor:false}}
+  if(redirect){
+    plan.target=redirect.target
+    // The incoming soldier is the only member of this regiment. Its order
+    // may crown it, but it cannot inherit the outgoing regiment's captain.
+    plan.crownId=redirect.royal ? unit.id : undefined
+    plan.crownRecruit=-1
+    plan.captainBonus=null
+  }
+  if(action==='training'){
+    const base=soldierValue(unit)
+    plan.buildPlan.instructor=hasBuildPassive(game,'reserve-instructor')
+    plan.buildPlan.baseTrainingXp=base
+    plan.trainingXp=trainingOffer(base,plan.buildPlan.instructor)
+    plan.trainerName=target.name
+  }
+  plan.targetCount=game.allies.filter(u=>u.hp>0 && u.type===plan.target).length
+  return finishOrder(game,plan,cards,joined,{pending,secondary,action,target,starBefore,passiveCursor:pending.passiveCursor,fusionXp:action==='fusion'?target.trainingXp-xpBefore:0})
+}
+
+function finishOrder(game,preview,cards,joined,{secondary,pending,action,target,starBefore,passiveCursor,fusionXp=0}){
+  const actualItems=new Map((preview.scoreTrace?.items || []).map(item=>[item.id,{id:item.id,triggered:false,effective:false,reason:item.reason,effects:{}}]))
+  const itemCursor=game.combatLedger?.itemEvents?.length || 0
+  const returningStar=preview.returning?game.champion?.level || 1:1
+  const baseStar=Math.max(returningStar,preview.royalOrder?3:1)
+  const reserveUnit=action==='reserve'?pending.unit:null
+  const trainer=action==='training'?target:null
+  const trainingBefore = trainer?.trainingXp || 0
+  if (preview.trainingXp && trainer) {
+    grantTraining(game,trainer,preview.trainingXp,preview,secondary)
+    const gained=trainer.trainingXp-trainingBefore
+    effect(game,'burst',trainer.x,trainer.y, gained?'+'+gained+'经验':'经验已满','#efce81')
+  }
+  commitBuildPassives(game,preview,{trainer,trainingBefore,trainingAfter:trainer?.trainingXp || 0})
+  const captain=fieldCaptain(game)
+  if (captain) {
+    const order=captainOrder(game,scoringHand(cards).scoring,preview.target,secondary,captain)
+    if (order.receives) captain.commandHands=(captain.commandHands || 0)+1
+    if (order.march) applyRoyalMarch(game,captain,order.marchSuit)
+  }
+  const echo = secondary && echoOrderBonus(preview.bonus)
+  const branchOutcome=applyRegimentOrder(game, preview, joined, secondary, echo)
+  applyRecruitRelics(game, preview, cards, joined[0] || trainer,actualItems)
+  issueEscort(game,preview,cards,actualItems)
+  const itemRecipient=joined[0] || (preview.waiting ? game.reserves.at(-1) : trainer)
+  if(itemRecipient)withBuildStatMutation(game,itemRecipient,()=>applyRecruitItems(game,itemRecipient))
+  if(!pending)consumeCards(game)
   arrangeCamp(game)
   for (const unit of joined) effect(game, 'summon', unit.x, unit.y, unit.level > 1 ? '★' + unit.level : '', unit.color)
   let squad = REGIMENTS[preview.target].name + ' ×' + preview.targetCount + ' · ' + preview.description
@@ -85,18 +217,40 @@ export function issueOrder(game, secondary) {
     waiting:preview.waiting, contracted:preview.count, squad, target: preview.target, id: uid(game, 'deploy'), name: preview.name, key: preview.key, count: joined.length,
     leadFace: (preview.recruits[0] || preview.reserve[0])?.appearanceId ?? null,
     score: preview.score.total, power: preview.power, chain: game.chain, time: game.time }
+  const recruited=joined[0] || pending?.unit
+  game.lastDeploy.talents=recruited?.talents?.map(t=>({...t})) || []
+  game.lastDeploy.disposition=action || 'fielded'
   const recruitResult=recruitmentOutcome(preview,{joined,reserve:reserveUnit,trainer,xpGain:(trainer?.trainingXp || 0)-trainingBefore})
+  if(action==='fusion')Object.assign(recruitResult,{status:'fusion',recipientId:target.id,recipientName:displayName(target),xpGain:fusionXp,plannedXp:fusionXp})
   const passiveEvents=(game.buildPassives?.events || []).slice(passiveCursor)
   for(const event of passiveEvents)event.orderId=game.lastDeploy.id
   const source=preview.recruits[0] || preview.reserve[0]
   const third=actualItems.get('third-act')
+  // Attribute only the difference over the other source of stars. A star
+  // on a donor is not also a star granted to its fusion recipient.
+  const royal=actualItems.get('royal-command')
+  if(royal && preview.royalOrder){
+    const without=Math.max(returningStar,third?.triggered?2:1)
+    const stars=Math.max(0,source.level-without)
+    const gain=trainer?Math.max(0,recruitResult.xpGain-Math.min(999-trainingBefore,
+      trainingOffer(soldierValue({...pending.unit,level:without}),preview.buildPlan.instructor))):0
+    const effects=trainer?{xpGain:gain}:action==='fusion'?{materialStarGain:stars}:{starGain:stars}
+    Object.assign(royal,{triggered:true,effective:trainer?gain>0:stars>0,effects,
+      reason:trainer?'三星材料集训实得 '+recruitResult.xpGain+' 经验，其中密令额外 '+gain+'。':
+        !stars?'归队已达三星，不额外升星。':action==='fusion'?'三星材料用于融合，主兵星级按融合规则结算。':'三星领队'+(reserveUnit?'进入候补。':'入阵。')})
+  }
   if(third?.triggered) {
     const extraStar=Math.max(0,(source?.level || 1)-baseStar)
-    const potentialXp=extraStar>0?2**source.level-2**baseStar:0
-    const xpWithout=Math.max(0,preview.trainingXp-potentialXp)
+    const xpWithout=trainer ? Math.floor(soldierValue({...pending.unit,level:baseStar})*
+      (preview.buildPlan.instructor?1+BUILD_PASSIVE_BY_ID['reserve-instructor'].effect.percent:1)) : 0
     const actualXp=trainer?Math.max(0,recruitResult.xpGain-Math.min(999-trainingBefore,xpWithout)):0
     const starGain=joined.length || reserveUnit?extraStar:0
-    Object.assign(third,{effective:starGain>0 || actualXp>0,effects:{starGain,xpGain:actualXp},
+    // A fused recruit contributes its star as material. The recipient's XP
+    // and promotion belong to the fusion, not to a second training payout.
+    if (action==='fusion' && extraStar>0) {
+      Object.assign(third,{effective:true,effects:{materialStarGain:extraStar},
+        reason:`第三幕将材料从 ${baseStar} 星升至 ${source.level} 星。${displayName(target)}融合前后 ${starBefore} → ${target.level} 星，融合实得 ${fusionXp} 经验。`})
+    } else Object.assign(third,{effective:starGain>0 || actualXp>0,effects:{starGain,xpGain:actualXp},
       reason:starGain>0?'第三手生效，领队实际提高 '+starGain+' 星。':actualXp>0?'第三手升星转为满编集训，本次额外获得 '+actualXp+' 经验。':extraStar>0?'已满编且接收者经验达到上限，本次没有新增培养收益。':'已有返场星级或皇家密令，未额外提高星级。'})
   }
   for(const item of preview.scoreTrace?.items || []) if(item.phase==='chips') actualItems.set(item.id,{id:item.id,
@@ -108,17 +262,18 @@ export function issueOrder(game, secondary) {
     const damage=events.reduce((sum,event)=>sum+(event.effects.damage || 0),0)
     const shieldDamage=events.reduce((sum,event)=>sum+(event.effects.shieldDamage || 0),0)
     Object.assign(heart,{triggered:events.length>0,effective:damage>0 || shieldDamage>0,
-      reason:events.length?damage>0?'本手治疗触发 '+events.length+' 次圣杯，伤害按实际生命损失记录。':events[0].reason:'本手未累计满70有效治疗，当前蓄能 '+Number(game.healedCharge.toFixed(1))+'/70。',
+      reason:events.length?damage>0?'本手治疗触发 '+events.length+' 次圣杯，伤害按实际生命损失记录。':events[0].reason:`本手未触发圣杯，当前蓄能 ${Number(game.healedCharge.toFixed(1))}/${HEART_ENGINE.threshold}。`,
       effects:{damage,shieldDamage,targets:new Set(events.flatMap(event=>event.targetIds)).size}})
   }
-  game.lastDeploy.scoreTrace=resolveScoreTrace(preview.scoreTrace,{recruit:{actualCount:joined.length,reserve:!!reserveUnit,overflow:joined.length===0,
-    xp:recruitResult.xpGain,plannedXp:preview.trainingXp,receiver:trainer?{id:trainer.id,name:displayName(trainer)}:null,
-    summary:joined.length?preview.profession+' ×'+joined.length+' 实际入阵，征召属性 +'+preview.statBonus+'%。':reserveUnit?'上阵已满，传说领队已进入候补，保留身份、品质与星级。':'上阵已满，本手实际提供 '+recruitResult.xpGain+' 经验给'+(trainer?displayName(trainer):'接收者')+'。'},items:[...actualItems.values()],passiveEvents})
+  const redirected=action==='replace' && pending.preview.target!==preview.target
+  game.lastDeploy.scoreTrace=resolveScoreTrace(preview.scoreTrace,{branchOutcome,redirected,recruit:{actualCount:joined.length,reserve:!!reserveUnit,overflow:joined.length===0,
+    xp:recruitResult.xpGain,plannedXp:recruitResult.plannedXp,receiver:recruitResult.recipientId?{id:recruitResult.recipientId,name:recruitResult.recipientName}:null,
+    summary:action==='fusion'?'新兵作为融合材料，'+displayName(target)+'获得 '+fusionXp+' 融合经验。':joined.length?preview.profession+' ×'+joined.length+' 实际入阵，征召属性 +'+preview.statBonus+'%。':reserveUnit?'上阵已满，传说领队已进入候补，保留身份、品质与星级。':'上阵已满，本手实际提供 '+recruitResult.xpGain+' 经验给'+(trainer?displayName(trainer):'接收者')+'。'},items:[...actualItems.values()],passiveEvents})
   recordOrder(game,preview,secondary,{recruit:recruitResult,scoreTrace:game.lastDeploy.scoreTrace,items:[...actualItems.values()]})
   game.stats.maxChain = Math.max(game.stats.maxChain, game.chain)
   if (preview.captainGrade>preview.grade || preview.captainGrade===4) {
     const stars = QUALITIES[preview.captainGrade].name + preview.profession
-    log(game,stars+'应召'+(joined.length ? '' : (preview.waiting ? ' · 已在候补席等候上阵或融合' : ' · 化为集训经验')),'epic')
+    log(game,stars+'应召'+(joined.length ? '' : (preview.waiting ? ' · 已在候补席等候上阵或融合' : action==='fusion'?' · 用作融合材料':' · 化为集训经验')),'epic')
     const bearer = joined[0] || trainer
     if (bearer) effect(game,'burst',bearer.x,bearer.y-20,stars,QUALITIES[preview.captainGrade].color)
   }
@@ -128,33 +283,34 @@ export function issueOrder(game, secondary) {
   return true
 }
 
-function applyRoyalMarch(game, suit) {
-  const captain = game.allies.find(u => u.id === game.champion.unitId)
-  if (captain) {
-    game.royalMarch = true
-    captain.marching = true
-    waveChange(captain, () => {
-      captain.atk += Math.ceil(captain.atk * .5)
-      captain.heal += Math.ceil(captain.heal * .5)
-    })
-    for (const ally of game.allies) {
-      ally.shield += Math.ceil(captain.maxHp * (suit === '♠' ? .36 : .18))
-      if (suit === '♥') ally.royalWard = true
-      if (suit === '♣') {
-        waveChange(ally, () => {
-          const previous = ally.period
-          ally.period = Math.max(.35,previous*.8)
-          ally.cooldown *= ally.period/previous
-        })
-      }
+function applyRoyalMarch(game, captain, suit) {
+  const attack=Math.ceil(captain.atk*CAPTAIN.power), heal=Math.ceil((captain.heal || 0)*CAPTAIN.power)
+  const shield=Math.ceil(captain.maxHp*CAPTAIN.shield*(suit==='♠'?2:1))
+  game.tacticsReport.march={unitId:captain.id,suit,shield,recipients:game.allies.length,attack,heal}
+  game.royalMarch = true
+  captain.marching = true
+  waveChange(captain, () => {
+    captain.atk += attack
+    captain.heal += heal
+  })
+  for (const ally of game.allies) {
+    ally.shield += shield
+    if (suit === '♥') ally.royalWard = true
+    if (suit === '♣') {
+      waveChange(ally, () => {
+        const previous = ally.period
+        ally.period = Math.max(.35,previous*.8)
+        ally.cooldown *= ally.period/previous
+      })
     }
-    if (suit === '♦') captain.royalStars = 3
-    effect(game,'burst',captain.x,captain.y-32,'御驾亲征','#ffe18e')
-    log(game,captain.name + '御驾亲征 · ' + ROYAL_MARCHES[suit].name,'epic')
   }
+  if (suit === '♦') captain.royalStars = 3
+  effect(game,'burst',captain.x,captain.y-32,'御驾亲征','#ffe18e')
+  log(game,captain.name + '御驾亲征 · ' + ROYAL_MARCHES[suit].name,'epic')
 }
 
 function applyRegimentOrder(game, preview, joined, secondary, echo) {
+  const branch=beginBranchOrder(game,preview)
   const crownId = preview.crownId || joined[preview.crownRecruit]?.id
   game.orderTarget = preview.target
   for (const unit of game.allies) {
@@ -163,6 +319,12 @@ function applyRegimentOrder(game, preview, joined, secondary, echo) {
     const captainPercent=BUILD_PASSIVE_BY_ID['captain-orders'].effect.percent
     const bonus=baseBonus && captain?scaleBuildOrder(baseBonus,1+captainPercent):baseBonus
     if (!bonus || unit.hp <= 0) continue
+    if(branch){
+      let original=preview.originalBonus || preview.bonus
+      if(unit.type!==preview.target)original=echoOrderBonus(original)
+      if(captain)original=scaleBuildOrder(original,1+captainPercent)
+      applyBranchToMember(game.combatLedger,branch,unit,bonus,original)
+    }
     waveChange(unit, () => {
       const periodBefore=unit.period
       unit.shield = (unit.shield || 0) + (bonus.shield || 0)
@@ -191,20 +353,17 @@ function applyRegimentOrder(game, preview, joined, secondary, echo) {
       }
     })
   }
+  finishBranchOrder(game,branch)
+  return branch
 }
 
 function applyRecruitRelics(game, preview, cards, leader,actualItems) {
   const scoring = cards.filter(c => preview.scoringIds.includes(c.id))
   if (owns(game, 'iron-banner') && preview.containsPair) {
-    trigger(game, 'iron-banner', '领队护盾 · 前排恢复')
-    let shield=0,healed=0;const targets=new Set()
-    if (leader) {leader.shield += 24;shield=24;targets.add(leader.id)}
-    for (const unit of game.allies.filter(unit => unit.type === 'knight')) {
-      const gain=healUnit(game, unit, 18, 0, {system:'iron-banner',label:'铁壁旗手'})
-      healed+=gain;if(gain>0) targets.add(unit.id)
-    }
-    actualItems.set('iron-banner',{id:'iron-banner',triggered:true,effective:shield>0 || healed>0,
-      reason:shield>0 || healed>0?'对子条件生效，记录实际赋盾与有效治疗。':'对子条件生效，但无在阵领队或集训接收者且前排无需治疗。',effects:{shield,healed,targets:targets.size}})
+    // Full-roster decisions consume the hand before placement. Use the
+    // accepted scoring card rather than a new or no longer held palmedCard.
+    const palmed = game.doctrine==='iron' && game.trickUsed && scoring.some(card=>card.id===preview.bannerCardId)
+    actualItems.set('iron-banner',prepareIronBanner(game,leader,palmed,healUnit))
   }
   if (owns(game, 'third-act') && game.stats.deploys % 3 === 0) {
     trigger(game,'third-act','本手领队升星')
@@ -212,25 +371,22 @@ function applyRecruitRelics(game, preview, cards, leader,actualItems) {
   }
   if (owns(game, 'red-echo')) {
     const hearts = scoring.filter(card => card.suit === '♥').length
-    if (hearts) {
-      let healed=0;const targets=new Set()
-      trigger(game, 'red-echo', `${hearts} 次即时治疗`)
-      for (let i = 0; i < hearts; i++) {
-        const weakest = game.allies.slice().sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]
-        if (weakest) {
-          const gain=healUnit(game, weakest, 16, 0, {system:'red-echo',label:'红心回响'})
-          healed+=gain;if(gain>0) targets.add(weakest.id)
-        }
-      }
-      actualItems.set('red-echo',{id:'red-echo',triggered:true,effective:healed>0,
-        reason:healed>0?'计分红心按友军实际缺血结算。':'计分红心满足治疗条件，但友军满血。',effects:{healed,targets:targets.size}})
-    }
+    if (hearts) actualItems.set('red-echo',prepareRedEcho(game,hearts,healUnit))
   }
   if (owns(game, 'diamond-bank')) {
-    const diamonds = Math.min(3, scoring.filter(card => card.suit === '♦').length)
-    if (diamonds) { trigger(game, 'diamond-bank', `金币 +${diamonds}`); gainGold(game, diamonds) }
+    // Recompute from the accepted cards, never pay a saved preview amount.
+    const gold=diamondGold(scoring)
+    if (gold) {
+      trigger(game, 'diamond-bank', `金币 +${gold}`)
+      gainGold(game, gold)
+      const row=diamondTrace(scoring)
+      actualItems.set(row.id,{id:row.id,triggered:true,effective:true,reason:row.reason,effects:{gold}})
+      // A pre-1.14 pending contract has not paid yet. Leave settled orders alone.
+      if (!preview.scoreTrace.items.some(item=>item.id===row.id))
+        preview.scoreTrace={...preview.scoreTrace,items:[...preview.scoreTrace.items,row]}
+    }
   }
-  if (owns(game, 'royal-command') && cards.filter(card => ['J', 'Q', 'K'].includes(card.rank)).length >= 3) {
+  if (preview.royalOrder && owns(game, 'royal-command')) {
     trigger(game,'royal-command','三星领队应召')
   }
   if (owns(game, 'flush-crown') && preview.containsFlush) {

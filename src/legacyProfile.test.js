@@ -136,8 +136,8 @@ test('首领奖来自真实致命伤，非致命、重复攻击和超时不登�
   assert.equal(payout(outcomeOf(g),[]).bosses,2)
 })
 
-test('无升级与 d0102c4 的九条路线逐波快照和最终 RNG 一致',()=>{
-  const reference=JSON.parse(readFileSync(new URL('../docs/balance/legacy-baseline.json',import.meta.url),'utf8'))
+test('无升级随机特技基线的九条路线逐波快照和最终 RNG 一致',()=>{
+  const reference=JSON.parse(readFileSync(new URL('../docs/balance/talent-baseline.json',import.meta.url),'utf8'))
   for(const row of reference){
     const base=BUILD_ROUTES[row.seed===4?0:[3,8].includes(row.seed)?2:1]
     // Keep the historical combat-report ID so the byte comparison includes every report field.

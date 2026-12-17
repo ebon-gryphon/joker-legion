@@ -14,7 +14,7 @@ function freeze(value){if(value && typeof value==='object'){Object.values(value)
 // Presentation receives committed snapshots; it never invokes an engine action.
 export function deriveDeployFacts(before,after) {
   const last=after?.lastDeploy
-  if(!before || !last?.id || last.id===before.lastDeploy?.id || !(after.stats?.deploys>before.stats?.deploys))return null
+  if(!before || !last?.id || last.id===before.lastDeploy?.id || !(after.stats?.deploys>before.stats?.deploys || before.pendingRecruit && !after.pendingRecruit && after.stats.deploys===before.stats.deploys))return null
   const order=after.combatLedger?.orders?.find(row=>row.id===last.id)
   const trace=last.scoreTrace || order?.scoreTrace || null
   const recruitment=order?.recruitment || {}
@@ -22,7 +22,7 @@ export function deriveDeployFacts(before,after) {
   const field=(after.allies || []).filter(unit=>!oldIds.has(unit.id) && unit.echoUntil==null)
   const reserve=(after.reserves || []).filter(unit=>!oldIds.has(unit.id))
   const unit=field[0] || reserve[0] || null
-  const status=field.length?'fielded':reserve.length?'reserve':recruitment.status==='training' || trace?.recruit?.overflow && !trace?.recruit?.reserve?'training':'unknown'
+  const status=recruitment.status==='fusion'?'fusion':field.length?'fielded':reserve.length?'reserve':recruitment.status==='training' || trace?.recruit?.overflow && !trace?.recruit?.reserve?'training':'unknown'
   const recipientId=recruitment.recipientId || trace?.recruit?.receiver?.id || null
   const recipient=members(after).find(unit=>unit.id===recipientId)
   const previousRecipient=members(before).find(unit=>unit.id===recipientId)

@@ -1,7 +1,9 @@
+import {TALENTS} from './talents.js'
+import {deployAndAssign} from './armyFixtures.js'
 import {claimTestReward, setTestRewardShelf, claimAvailableReward} from './rewardFixtures.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createGame, deploy, previewHand, beginBattle, chooseReward, nextWave, addUnit, drill,
+import { createGame, previewHand, beginBattle, chooseReward, nextWave, addUnit, drill,
   drillPreview, fieldReserve, forgeUnit, designateChampion, buyJoker, sellJoker, rerollShop, snapshotGame, restoreGame } from './engine.js'
 import { endWave } from './campaign.js'
 import { unitStep } from './combatActions.js'
@@ -35,13 +37,14 @@ test('a direct drop promotes equal legendary grades first, across jobs, stars an
   const patient=soldier(copy,'high')
   beginBattle(copy);const healer=copy.allies[0];patient.x=healer.x+1;patient.y=healer.y;patient.hp-=15;healer.cooldown=0
   unitStep(copy,healer,0);const shield=Math.ceil(healer.maxHp*.2)
-  assert.equal(patient.shield,shield);healer.cooldown=0;patient.hp-=5;unitStep(copy,healer,0)
-  assert.equal(patient.shield,shield)
+  const talentShield=()=> (copy.combatLedger.talentEvents || []).filter(e=>e.lastTarget===patient.id && ['cover','bless'].includes(TALENTS[e.id].action)).reduce((sum,e)=>sum+e.amount,0)
+  assert.equal(patient.shield,shield+talentShield());healer.cooldown=0;patient.hp-=5;unitStep(copy,healer,0)
+  assert.equal(patient.shield,shield+talentShield())
 })
 test('a full camp banks a revealed legend, reloads it and allows fusion or deployment without taking a sixth field slot',()=>{
   const g=createGame({seed:104});const leader=soldier(g,'high',4)
   for(let i=0;i<4;i++) soldier(g,'pair')
-  g.selected=[g.hand[0].id];assert.ok(deploy(g));assert.equal(g.allies.length,5)
+  g.selected=[g.hand[0].id];assert.ok(deployAndAssign(g));assert.equal(g.allies.length,5)
   assert.equal(g.lastDeploy.waiting,true);assert.equal(g.reserves.length,1)
   const copy=saved(g),[waiting]=copy.reserves
   assert.equal(fieldReserve(copy,waiting.id),false)
@@ -88,8 +91,8 @@ test('stacked scoring, consumable charges, opening shields and wave income are a
   const base=previewHand(g).score
   for(const id of ['score-chalk','pair-ink','red-thread','score-ticket','ward-pin','gate-rivet','field-pay']) add(g,id,2)
   const hand=previewHand(g);assert.equal(hand.extraChips,4+6+4+10);assert.equal(hand.score.total,(base.chips+24)*base.mult)
-  g.energy=0;assert.equal(deploy(g),false);assert.equal(copies(g,'score-ticket'),2)
-  g.energy=16;assert.ok(deploy(g));assert.equal(copies(g,'score-ticket'),1);assert.equal(g.lastDeploy.score,hand.score.total)
+  g.energy=0;assert.equal(deployAndAssign(g),false);assert.equal(copies(g,'score-ticket'),2)
+  g.energy=16;assert.ok(deployAndAssign(g));assert.equal(copies(g,'score-ticket'),1);assert.equal(g.lastDeploy.score,hand.score.total)
   const guard=g.allies[0],shield=guard.shield;assert.ok(beginBattle(g));assert.equal(guard.shield,shield+6)
   g.baseHp-=10;let gold=g.gold;endWave(g);assert.equal(g.baseHp,g.maxBaseHp-8);assert.equal(g.gold-gold,12)
   assert.ok(claimTestReward(g,'repair'));assert.ok(nextWave(g));assert.ok(saved(g))

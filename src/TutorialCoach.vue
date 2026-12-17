@@ -2,19 +2,23 @@
 import { computed } from 'vue'
 import { onboardingView } from './onboarding.js'
 
-const props=defineProps({game:{type:Object,required:true}})
-const emit=defineEmits(['skip-step','skip-all','open'])
-const coach=computed(()=>onboardingView(props.game))
+const props=defineProps({game:{type:Object,required:true},lesson:Object,reviewLabel:String})
+const emit=defineEmits(['skip-step','skip-all','open','ack'])
+const coach=computed(()=>props.lesson || onboardingView(props.game))
 </script>
 
 <template>
-  <aside v-if="coach" class="tutorial-coach" aria-label="可跳过的新手引导" :data-step="coach.stepId || 'wave-ready'">
-    <header><span>新手引导 · 第 {{ coach.stage }} / 3 波</span><small>{{ coach.completed }} / {{ coach.total }} 项已完成</small></header>
+  <aside v-if="coach" class="tutorial-coach" :class="{'field-lesson':lesson}" aria-label="可跳过的新手引导" :data-step="lesson?.id || coach.stepId || 'wave-ready'">
+    <header v-if="reviewLabel">{{ reviewLabel }}</header>
+    <header v-if="!lesson"><span>新手引导 · 第 {{ coach.stage }} / 3 波</span><small>{{ coach.completed }} / {{ coach.total }} 项已完成</small></header>
     <div class="tutorial-copy" aria-live="polite" aria-atomic="true"><h3>{{ coach.title }}</h3><p>{{ coach.body }}</p><p v-if="coach.hint" class="tutorial-hint">{{ coach.hint }}</p></div>
     <nav aria-label="引导操作">
+      <slot name="actions">
+      <button v-if="lesson" class="tutorial-open key-ink" @click="emit('ack',lesson.id)">明白了</button>
       <button v-if="coach.action" class="tutorial-open key-ink" @click="emit('open',coach.action.target)">{{ coach.action.label }} ↗</button>
       <button v-if="coach.canSkipStep" class="key-link" @click="emit('skip-step')">跳过这一步</button>
       <button class="key-link" @click="emit('skip-all')">结束引导，开放全部</button>
+      </slot>
     </nav>
   </aside>
 </template>

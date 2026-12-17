@@ -1,6 +1,7 @@
+import {advanceBook} from './orderBranches.js'
 import { TRAINING_COST, ORDER_BOOK, MAX_ORDER_LEVEL } from './orders.js'
 import { log, owns, shuffle } from './gameState.js'
-import { JOKERS, JOKER_BY_ID } from './campaignRules.js'
+import { JOKERS, JOKER_BY_ID, WAVES } from './campaignRules.js'
 import { ECONOMY_CONFIG, gainCrystals } from './economy.js'
 
 export {chooseReward,rewardAvailability} from './waveRewards.js'
@@ -9,6 +10,11 @@ export const priceOf=itemOrId=>JOKER_BY_ID[typeof itemOrId==='string'?itemOrId:i
 export function sellValue(itemOrId) {
   const price=priceOf(itemOrId)
   return price===null?null:Math.max(1,Math.floor(price/2))
+}
+
+// This wave has paid out already. Standard victory skips the last payday.
+export function remainingPaydays(game) {
+  return game.mode==='endless' ? Infinity : Math.max(0,WAVES.length-game.wave-1)
 }
 
 export function shopActionAvailability(game,action,id) {
@@ -27,6 +33,7 @@ export function shopActionAvailability(game,action,id) {
   if(action==='buy') {
     if(!game.shop.includes(id))return result(false,'这件物品不在当前货架。')
     if(game.soldShop.includes(id))return result(false,'本轮该商品已售出。')
+    if(id==='field-pay' && remainingPaydays(game)===0)return result(false,'终幕不发军饷，无法再分红。')
     if(!JOKER_BY_ID[id].stackable && owns(game,id))return result(false,'已持有这件独有物品。')
     const owned=game.jokers.find(item=>item.id===id)
     if(owned && !Number.isSafeInteger((owned.quantity ?? 1)+1))return result(false,'这件物品的叠层记录已达可保存上限。')
@@ -35,11 +42,11 @@ export function shopActionAvailability(game,action,id) {
   return result(true)
 }
 
-export function trainOrder(game, key) {
+export function trainOrder(game, key, branch) {
   if (game.phase !== 'shop' || !game.rewardChosen || game.trainedHere || game.gold < TRAINING_COST ||
       !Object.hasOwn(ORDER_BOOK, key) || (ORDER_BOOK[key].secret && !game.discoveredHands.includes(key)) || game.handLevels[key] >= MAX_ORDER_LEVEL) return false
+  if(!advanceBook(game,key,branch))return false
   game.gold -= TRAINING_COST
-  game.handLevels[key]++
   game.trainedHere = true
   log(game, ORDER_BOOK[key].name + '牌谱升至 Lv.' + game.handLevels[key], 'good')
   return true

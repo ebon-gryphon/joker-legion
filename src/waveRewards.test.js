@@ -1,3 +1,4 @@
+import {fixtureBranch} from './rewardFixtures.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createGame } from './campaign.js'
@@ -96,8 +97,9 @@ test('all twelve build rewards share the shelf, are unique for the run and stay 
 test('concrete book and item targets survive serialization and claiming uses no RNG or replacement target',()=>{
   for(const id of ['order-notes','item-cache']) {
     const g=game('fixed '+id),offer=offerOnly(g,id),saved=copy(g),rng=g.rng
-    assert.equal(chooseWaveReward(g,id),true)
-    assert.equal(chooseWaveReward(saved,id),true)
+    const branch=fixtureBranch(g,offer)
+    assert.equal(chooseWaveReward(g,id,branch),true)
+    assert.equal(chooseWaveReward(saved,id,branch),true)
     assert.equal(g.rng,rng);assert.deepEqual(saved,g)
     if(id==='order-notes') {
       assert.equal(g.handLevels[offer.payload.handKey],2)
@@ -142,7 +144,7 @@ test('the eleven requested base effects and every stronger variant change the in
   }
   for(const [id,check] of Object.entries(cases)) {
     const g=game(id),offer=offerOnly(g,id),rng=g.rng
-    assert.equal(chooseWaveReward(g,id),true,id);check(g,offer)
+    assert.equal(chooseWaveReward(g,id,fixtureBranch(g,offer)),true,id);check(g,offer)
     assert.equal(g.rng,rng);assert.equal(g.rewardChosen,id);assert.deepEqual(g.rewardState,{wave:g.wave,claimedId:id})
     const committed=copy(g);assert.equal(chooseWaveReward(g,id),false);assert.deepEqual(g,committed)
   }

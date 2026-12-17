@@ -1,0 +1,83 @@
+[
+  {
+    "mode": "standard",
+    "seed": 4,
+    "difficulty": "standard",
+    "phase": "won",
+    "wave": 12,
+    "rng": 1002746347,
+    "sha": "b76b84b6329b796acf5e9d83128f23edca796a97d224d7428fdce0b2a1ec9e46"
+  },
+  {
+    "mode": "standard",
+    "seed": 1,
+    "difficulty": "standard",
+    "phase": "won",
+    "wave": 12,
+    "rng": 3586453921,
+    "sha": "c4555549bffd533b1136a75305ba81c1fe170d80a7b4b33eb6d372a76117ac9a"
+  },
+  {
+    "mode": "standard",
+    "seed": 3,
+    "difficulty": "standard",
+    "phase": "won",
+    "wave": 12,
+    "rng": 1156688437,
+    "sha": "b474e3bff1a9f1dedb547170164aab2551aa9140cf04604beb44d628a8ab2306"
+  },
+  {
+    "mode": "endless",
+    "seed": 4,
+    "difficulty": "standard",
+    "phase": "lost",
+    "wave": 40,
+    "rng": 3390971509,
+    "sha": "9a1c0498d853535f60c12fe1f84f86fa392d052db725664afa96a5ccc054555b"
+  },
+  {
+    "mode": "endless",
+    "seed": 1,
+    "difficulty": "standard",
+    "phase": "lost",
+    "wave": 34,
+    "rng": 2440344557,
+    "sha": "ead4400d42d99076a71eba9c40305fcace62a6e06bab712bf63a1686df43163a"
+  },
+  {
+    "mode": "endless",
+    "seed": 3,
+    "difficulty": "standard",
+    "phase": "lost",
+    "wave": 30,
+    "rng": 2549743556,
+    "sha": "c625caef5468dda35c60d35bae8b4fb8539b583a30669aa0a046337f67c2e8bf"
+  },
+  {
+    "mode": "endless",
+    "seed": 8,
+    "difficulty": "standard",
+    "phase": "lost",
+    "wave": 31,
+    "rng": 2647320755,
+    "sha": "3e4eda67663b6c906165f141960a070fa4b2188355ce83a615185fb4265a11c4"
+  },
+  {
+    "mode": "endless",
+    "seed": 9,
+    "difficulty": "veteran",
+    "phase": "lost",
+    "wave": 35,
+    "rng": 3617345808,
+    "sha": "63a5cc18dcaccebca0d3a4e6f6c374a376f026416b6ebdaffb56b284179fe7d8"
+  },
+  {
+    "mode": "endless",
+    "seed": 7,
+    "difficulty": "veteran",
+    "phase": "lost",
+    "wave": 33,
+    "rng": 1376073114,
+    "sha": "c52aa37a7b67e78541d77a19525501fe0e17ec2d8d76c33b614cd7552326c7e3"
+  }
+]
