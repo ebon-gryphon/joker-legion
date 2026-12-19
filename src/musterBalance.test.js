@@ -120,7 +120,7 @@ test('固定操作重放整局的波次、时间、收支、战果及 RNG 一致
   for(const policy of ['focus','partners','spreadTraining']){
     const run=playMuster(1,'standard',policy)
     assert.deepEqual(run,playMuster(1,'standard',policy))
-    if(policy==='partners'){assert.equal(run.phase,'won');assert.equal(run.spent,25)}
+    if(policy==='partners'){assert.equal(run.phase,'won');assert.equal(run.spent,5+5+12+22+36)}
     if(policy==='spreadTraining')assert.equal(run.spent,0)
   }
 })

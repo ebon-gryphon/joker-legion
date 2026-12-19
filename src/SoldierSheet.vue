@@ -1,4 +1,5 @@
 <script setup>
+import {signatureOf,signatureMember,signatureText} from './signature.js'
 import { computed } from 'vue'
 import {activeBranch} from './orderBranches.js'
 import {CAPTAIN} from './captainOrders.js'
@@ -17,6 +18,8 @@ import { displayName, secondaryIdentity } from './soldierIdentity.js'
 const props = defineProps({ game:Object,unit:{type:Object,required:true}, champion:Object, readonly:Boolean, advanced:{type:Boolean,default:true} })
 const emit = defineEmits(['champion','lock','forget'])
 const book=computed(()=>props.game && activeBranch(props.game,props.unit.pattern))
+const signature=computed(()=>signatureOf(props.game,props.unit))
+const charge=computed(()=>props.game && signatureMember(props.game,props.unit))
 const fusion = computed(()=>FUSION_BY_ID[props.unit.fusion])
 const profession = computed(()=>jobOf(props.unit))
 const quality = computed(()=>gradeOf(props.unit))
@@ -47,6 +50,10 @@ const number = value => Math.round(value*10)/10
       <div v-if="unit.heal"><dt>治疗力</dt><dd>{{ number(unit.heal) }}</dd></div>
     </dl>
     <p v-if="captain">{{ CAPTAIN.marchXp }} 经验可亲征，需 K 计分且主将受令。{{ CAPTAIN.valorXp }} 经验可用将威，每受一令增加一次机会，每第三次行动有目标时发动。本波已受令 {{ unit.commandHands || 0 }} 次。</p>
+    <p v-if="signature" data-signature-unit>
+      <b>{{ signature.name }}{{ charge?(charge.used?' · 本波已发动':' · 本波已蓄势'):'' }}</b>
+      {{ signature.cue }}。{{ signatureText(signature) }}
+    </p>
     <p v-if="book">征兵牌谱 · {{ book.name }} Lv.{{ book.level }} · {{ book.description }}</p>
     <TalentList v-if="unit.talents" :unit="unit" :editable="!readonly" @forget="(...args)=>emit('forget',...args)"/>
     <p>状态 · {{ unit.hp<=0?'倒下':unit.shield>0?'护盾生效':unit.hp<unit.maxHp?'受伤':'完好' }}<template v-if="unit.locked"> · 已锁定</template></p>

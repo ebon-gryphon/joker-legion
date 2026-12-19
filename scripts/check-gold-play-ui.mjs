@@ -21,7 +21,7 @@ const end=g=>({wave:g.wave,phase:g.phase,gold:g.gold,rng:g.rng,life:g.baseHp,
   seconds:g.waveTime,deaths:g.lastCombatReport.totals.deaths,kills:g.lastCombatReport.totals.kills})
 const field='.field-advance',confirm='[data-buy-line=hint]'
 for(const [width,height] of [[1366,900],[1920,1080]]){
-  const dir=new URL('../output/mvp115-core/'+(offline?'offline':'desktop')+'/'+width+'x'+height+'/',import.meta.url)
+  const dir=new URL('../output/'+(process.env.LEGION_GOLD_OUTPUT || 'mvp115-core')+'/'+(offline?'offline':'desktop')+'/'+width+'x'+height+'/',import.meta.url)
   await mkdir(dir,{recursive:true})
   await withBrowser(dir,async({send,run,click,wait,pause,shot,errors})=>{
     await send('Page.enable')

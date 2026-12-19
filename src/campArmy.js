@@ -11,7 +11,7 @@ import { DETACHMENTS, recruitName } from './recruitment.js'
 import { JOBS } from './jobs.js'
 import { GRADES, QUALITIES, ascendedGrade } from './quality.js'
 import { campSlots, inCampArea } from './formation.js'
-import { mergePreview, mergeWarning, materialIdentity, FUSION_COST, FUSION_BY_ID } from './forge.js'
+import { mergePreview, mergeWarning, materialIdentity, FUSION_COST, fusionCost, FUSION_BY_ID } from './forge.js'
 import { professionId, professionName, fusionProfessionNames } from './professionFusion.js'
 import { isBoss } from './bossRules.js'
 import {syncBuildUnitStats} from './buildPassives.js'
@@ -73,7 +73,8 @@ export function drillPreview(game, donorId, targetId) {
   if (professionId(target)!==professionId(donor)) {
     const result=mergePreview(game,target.id,donor.id,'profession')
     if (!result) return null
-    return {kind:'profession', cost:FUSION_COST, text:professionName(target)+'＋'+professionName(donor)+' · '+(game.gold<FUSION_COST?'还缺 '+(FUSION_COST-game.gold)+' 金币':FUSION_COST+' 金币融合')}
+    const cost=fusionCost(game,target,donor)
+    return {kind:'profession',cost,text:professionName(target)+'＋'+professionName(donor)+' · '+cost+' 金币融合'+(game.gold<cost?' · 还缺 '+(cost-game.gold)+' 金币':'')}
   }
   const xp = soldierValue(donor) + copies(game,'drill-badge') + (copies(game,'training-whistle') ? 3 : 0)
   const lessons = inheritLessons(target,donor)
@@ -259,10 +260,11 @@ export function drillMaterialWarning(game,donorId,targetId) {
 export function forgeUnit(game, leaderId, donorId, kind, choice,resolving=false) {
   if(game.pendingRecruit && (!resolving || game.pendingRecruit.unit.id!==donorId))return false
   const result = mergePreview(game, leaderId, donorId, kind)
-  const cost = kind==='profession' || FUSION_BY_ID[kind] ? FUSION_COST : 0
-  if (!result || game.gold < cost) return false
+  if (!result) return false
   const leader = [...game.allies, ...game.reserves, ...(game.pendingRecruit?[game.pendingRecruit.unit]:[])].find(unit => unit.id === leaderId)
   const donor = [...game.allies, ...game.reserves, ...(game.pendingRecruit?[game.pendingRecruit.unit]:[])].find(unit => unit.id === donorId)
+  const cost=kind==='profession'?fusionCost(game,leader,donor):FUSION_BY_ID[kind]?FUSION_COST:0
+  if(game.gold<cost)return false
   const inheritance=inheritancePlan(leader,donor,choice,result.grade ?? leader.grade)
   if(!inheritance.ok)return false
   leader.talents=inheritance.talents

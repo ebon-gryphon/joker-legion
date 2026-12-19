@@ -106,6 +106,7 @@ export function discard(game) {
   if (!cards) return false
   const ids = new Set(game.selected)
   if (ids.has(game.palmedCard?.id)) game.palmedCard = null
+  if (ids.has(game.returnedCardId)) delete game.returnedCardId
   game.hand = game.hand.filter(card => !ids.has(card.id))
   game.selected = []
   if (price) game.gold -= price

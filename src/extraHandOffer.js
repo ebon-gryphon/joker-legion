@@ -5,7 +5,7 @@ import {availableHands, growthOption} from './handRoutes.js'
 import {diamondGold} from './itemEffects.js'
 import {QUALITIES} from './quality.js'
 import {REGIMENTS} from './orders.js'
-import {FUSION_COST} from './forge.js'
+import {fusionTierLabel,nextPartnerCost} from './forge.js'
 
 // Only at the end of normal play. The usual purchase button still works
 // independently, including if the player already has a selection.
@@ -23,11 +23,16 @@ function offer(g,ids,route){
   const growth=growthOption(g,plan)
   // Placement is made before the order's diamond payout. Never include
   // that prospective income in the cost check for the material.
-  const blocked=plan.overflow && !growth && g.gold<FUSION_COST &&
-    growthOption(Object.create(g,{gold:{value:FUSION_COST}}),plan)?.kind==='profession'
+  const partnerPrice=plan.overflow?nextPartnerCost(g):0
+  const blocked=plan.overflow && !growth && g.gold<partnerPrice &&
+    growthOption(Object.create(g,{gold:{value:partnerPrice}}),plan)?.kind==='profession'
   let placement='入阵'
-  if(plan.overflow)placement=blocked?'满编 · 首副职还差 '+(FUSION_COST-g.gold)+' 金':
-    growth ? '满编 · 按保底可'+growth.result+(growth.price?'（另付 '+growth.price+' 金）':'') : '满编 · 需安置'
+  if(plan.overflow){
+    const tier=fusionTierLabel(g,partnerPrice) || '首副职'
+    if(blocked)placement='满编 · '+tier+'需 '+partnerPrice+' 金，还差 '+(partnerPrice-g.gold)+' 金'
+    else if(growth?.price)placement='满编 · '+tier+'（另付 '+growth.price+' 金）'
+    else placement=growth ? '满编 · 按保底可'+growth.result : '满编 · 需安置'
+  }
   return {route,ids,earned,placement,hand:plan.name,score:plan.score.total,
     profession:plan.profession,grade:QUALITIES[plan.grade].name,
     order:REGIMENTS[plan.target].name+' · '+plan.description,

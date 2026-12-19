@@ -38,7 +38,7 @@ function place(g,policy){
 
 // Ghost: test adjacent ranks with public previews only. In the third arm
 // prefer a scored pair (banner charge) whenever it matches the original score.
-function palm(g,normal,focus){
+function palm(g,normal,focus,avoid){
   const choices=[]
   for(const c of g.hand)for(const step of [-1,1]){
     const rank=E.shiftedRank(c.rank,step)
@@ -47,6 +47,7 @@ function palm(g,normal,focus){
     assert(E.useTrick(trial,c.id,step))
     const ids=E.recommendHand(trial)
     const p=preview(trial,ids)
+    if(avoid?.includes(p.key))continue
     if(p.scoringIds.includes(c.id) && (p.score.total>normal.score.total ||
         (focus && p.bannerCardId && p.score.total===normal.score.total)))
       choices.push({id:c.id,step,from:faceOf(c),to:c.suit+rank,score:p.score.total,banner:!!p.bannerCardId})
@@ -124,7 +125,7 @@ function samePattern(g,normal,id,held){
   return best.ids
 }
 
-function play(g,id,arm,policy,wave,index,active){
+export function play(g,id,arm,policy,wave,index,active,placeRecruit=place){
   const initial=E.recommendHand(g)
   if(!initial?.length)return false
   const normal=preview(g,initial)
@@ -132,16 +133,18 @@ function play(g,id,arm,policy,wave,index,active){
   const before={key:normal.key,score:normal.score.total,target:normal.target,
     faces:g.hand.filter(c=>initial.includes(c.id)).map(faceOf)}
   let ids=initial
+  const avoid=g.allies.length<E.FIELD_LIMIT ? policy.avoid : undefined
   if(active && id==='ghost' && index===0){
     const pair=arm==='pair-first' && protectPair(g)
-    wave.shift=pair?.shift || palm(g,normal,focus || arm==='pair-first')
+    wave.shift=pair?.shift || palm(g,normal,focus || arm==='pair-first',avoid)
     if(wave.shift)ids=pair?.ids || E.recommendHand(g)
     if(pair)wave.protectPair=true
   }
-  if(focus && starters[id]){
+  if(focus && starters[id] && !avoid?.includes(starters[id][1])){
     ids=buildStarter(g,id,wave) || (wave.discard?E.recommendHand(g):ids)
   }
   if(focus && ['bell','sleeve'].includes(id))ids=samePattern(g,normal,id,policy.held)
+  if(avoid?.includes(preview(g,ids).key))ids=policy.alternative(g)
   select(g,ids)
   let p=preview(g,ids)
   assert(p.canDeploy)
@@ -159,7 +162,7 @@ function play(g,id,arm,policy,wave,index,active){
   const gold=g.gold
   if(secondary)assert(E.useTrick(g,secondary))
   else assert(E.deploy(g))
-  place(g,policy)
+  const placementCost=placeRecruit(g,policy) ?? 0
   const o=g.combatLedger.orders.at(-1)
   assert.equal(o.score,p.score.total)
   const cards=o.scoreTrace.scoringCards
@@ -172,7 +175,7 @@ function play(g,id,arm,policy,wave,index,active){
     assert(hand.receivers.length)
   }
   if(id==='sleeve'){
-    hand.gold=g.gold-gold
+    hand.gold=g.gold-gold+placementCost
     assert.equal(hand.gold,Math.min(3,cards.filter(c=>c.suit==='♦').length))
   }
   if(!index && wave.shift){
@@ -183,7 +186,7 @@ function play(g,id,arm,policy,wave,index,active){
   return true
 }
 
-function fieldTrick(g,id,wave){
+export function fieldTrick(g,id,wave){
   const alive=g.allies.filter(u=>u.hp>0 && !u.dead)
   let target
   if(id==='mirror' && g.waveTime>=3-1e-8)target=top(alive,u=>u.atk)
@@ -194,7 +197,7 @@ function fieldTrick(g,id,wave){
   wave.cast={at:round(g.waveTime),target:target.id,type:target.type}
 }
 
-function receipts(r,id,wave){
+export function receipts(r,id,wave){
   const events=(key,phase)=>r.itemEvents.filter(e=>e.id===key && e.triggered && (!phase || e.phase===phase))
   const paid=(key,stat,phase)=>total(events(key,phase),e=>e.effects[stat])
   const trick=r.tacticsReport

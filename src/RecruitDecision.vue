@@ -6,7 +6,7 @@ import {quickFusionOffer,replacementOrder} from './recruitOrder.js'
 import {growthCompare,fusionBudget} from './growthCompare.js'
 import {branchFor} from './orderBranches.js'
 import {materialMatch} from './musterLead.js'
-import {materialShare,mergeKind,percentage,transferLabel} from './forge.js'
+import {fusionCost,fusionTierLabel,materialShare,mergeKind,percentage,transferLabel} from './forge.js'
 import {MUSTER_GROWTH} from './campaignRules.js'
 import {displayName} from './soldierIdentity.js'
 import {professionName,professionJobs} from './professionFusion.js'
@@ -68,13 +68,15 @@ const orderNote=computed(()=>{
 })
 const growth=computed(()=>target.value && ['fusion','training'].includes(action.value) && growthCompare(p.game,targetId.value))
 const merge=computed(()=>action.value==='fusion' && growth.value?.merge)
+const priceReason=computed(()=>fusionTierLabel(p.game,merge.value?.cost))
 const match=computed(()=>merge.value && materialMatch(p.game,target.value,recruit.value,merge.value.kind))
 const benefits=computed(()=>targets.value.map(u=>{
   const kind=mergeKind(u,recruit.value)
   const fit=materialMatch(p.game,u,recruit.value,kind)
   const share=kind && percentage(materialShare(p.game,u,recruit.value,kind))
   const text=kind==='ascend'?'升品质':!kind?'同职传授':kind==='promote'?'升星':fit?'材料属性':'常规并入'
-  return {fit,kind,rule:orderGrowth(p.game,u),text:share ? text+' '+share : text}
+  const price=kind==='profession'?fusionCost(p.game,u,recruit.value):0
+  return {fit,kind,price,rule:orderGrowth(p.game,u),text:share ? text+' '+share : text}
 }))
 const rosterLead=computed(()=>action.value==='fusion' && benefits.value.find(b=>b.fit)?.fit.lead)
 const promotions=computed(()=>p.tactical && action.value==='fusion'
@@ -144,8 +146,8 @@ function place() {
           <small v-else-if="promotions.includes(u)" data-promotion :data-fit="benefits[i].fit?.matched">
             {{ benefits[i].fit?benefits[i].fit.regiment.suit:professionJobs(u).length===1?'专职':'' }} 免费升星<template v-if="benefits[i].fit || benefits[i].rule.scoped"> · {{ percentage(materialShare(game,u,recruit,'promote')) }}</template>
           </small>
-          <small v-else-if="rosterLead" :data-fit="benefits[i].fit?.matched">
-            <template v-if="benefits[i].fit">{{ benefits[i].fit.regiment.suit }} </template>{{ benefits[i].text }}
+          <small v-else-if="rosterLead || (action==='fusion' && benefits[i].price)" :data-fit="benefits[i].fit?.matched">
+            <template v-if="benefits[i].fit">{{ benefits[i].fit.regiment.suit }} </template>{{ benefits[i].text }}<template v-if="benefits[i].price"> · {{ benefits[i].price }} 金</template>
           </small></span>
       </button></div>
     </section>
@@ -173,9 +175,10 @@ function place() {
         <span v-if="!compare" data-merge-xp>经验 +{{ growth.fusion.xp }}</span>
         <span v-if="merge.kind==='promote'">升至 {{ merge.result.level }}★</span>
         <span v-else data-transfer>{{ growth.transfer }}</span>
+        <b v-if="compare && priceReason">{{ priceReason }}</b>
         <b v-if="growth.spendsWhistle">消耗 1 枚训练哨</b>
       </p>
-      <TalentChoice v-if="editing && merge" :leader="target" :donor="recruit" :result="merge.result" :cost="merge.cost" :gold="game.gold"
+      <TalentChoice v-if="editing && merge" :leader="target" :donor="recruit" :result="merge.result" :cost="merge.cost" :cost-note="priceReason" :gold="game.gold"
         @cancel="editing=false" @confirm="fuse"/>
       <template v-else-if="merge">
         <FusionOutcome :leader="target" :donor="recruit" :result="merge.result"/>
@@ -190,7 +193,7 @@ function place() {
           <button type="button" class="key-ink" data-quick-train :disabled="!xp" @click="quickTrain">{{ xp?'确认免费集训':'经验已满' }}</button>
         </div>
         <div class="fusion-actions quick-actions">
-          <span v-if="!compare || quickReason"><template v-if="!compare">{{ merge.cost ? merge.cost+' 金币' : '免费融合' }}</template><small v-if="quickReason" role="status">{{ quickReason }}</small></span>
+          <span v-if="!compare || quickReason"><template v-if="!compare"><template v-if="priceReason">{{ priceReason }} · </template>{{ merge.cost ? merge.cost+' 金币' : '免费融合' }}</template><small v-if="quickReason" role="status">{{ quickReason }}</small></span>
           <button class="key-ink" data-adjust-talents @click="editing=true">{{ recruit.talents.length?'调整特技':'查看融合预览' }}</button>
           <button class="gold-button key-command" data-quick-fusion :disabled="!!quick.reason" @click="quickFuse">不继承并融合</button>
         </div>

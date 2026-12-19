@@ -1,4 +1,6 @@
 import {activeBranch,BOOK_BRANCHES} from './orderBranches.js'
+import {validSignature} from './signature.js'
+import {validFinale} from './finale.js'
 import {validCaptainReport} from './captainOrders.js'
 import {validBellFlank,validWings} from './wingRaid.js'
 import {validLure,lureOutcome,LURE_RESULTS} from './lure.js'
@@ -431,6 +433,8 @@ export function validCombatRecord(value, ledger=false) {
       (o.scoreTrace===undefined || validOrderScoreTrace(o.scoreTrace))) ||
     new Set(value.orders.map(o=>o.id)).size!==value.orders.length) return false
   if((value.formation!==undefined && !Object.hasOwn(FORMATION_BY_ID,value.formation)) ||
+    !validSignature(value.tacticsReport?.signature,value) ||
+    !validFinale(value.tacticsReport?.finale,value) ||
     !validCaptainReport(value.tacticsReport) || !validWings(value) || !validBellFlank(value) ||
     !validLifeline(value.tacticsReport,value.doctrine) || !validLantern(value.tacticsReport?.lantern) ||
     (value.tacticsReport?.lifeline && !value.partial && !value.units.some(u=>u.participated && !u.echo && u.unitId===value.tacticsReport.lifeline.unitId)) ||

@@ -9,7 +9,23 @@ import { professionId, combinedProfessionJobs, professionJobs, usesHealingPower,
 import { getCardDesign } from './cardCatalog.js'
 import { JOBS } from './jobs.js'
 import {unmodifiedBuildStat,previewBuildUnitStats} from './buildPassives.js'
-export const FUSION_COST = 5
+// Count only the new dual-role field slot, never a lifetime acquisition.
+// Existing partners, including a donor transferring its slot, pay the base fee.
+export const FUSION_PRICES = Object.freeze([5,5,12,22,36])
+export const FUSION_COST = FUSION_PRICES[0]
+const fieldPartner=unit=>unit.hp>0 && !unit.dead && unit.echoUntil==null && activeProfessionJobs(unit).length>1
+const partnerCount=game=>game.allies.filter(fieldPartner).length
+export function nextPartnerCost(game) {
+  const occupied=partnerCount(game)
+  return FUSION_PRICES[Math.min(occupied,FUSION_PRICES.length-1)]
+}
+
+export function fusionCost(game,leader,donor) {
+  if(professionTransfer(leader,donor).tier!=='firstPartner')return FUSION_COST
+  if(game.allies.some(u=>u.id===donor.id && fieldPartner(u)))return FUSION_COST
+  return nextPartnerCost(game)
+}
+export const fusionTierLabel=(game,price)=>price>FUSION_COST ? '新增第 '+(partnerCount(game)+1)+' 名双职兵' : ''
 export const ROLE_NAMES = { knight: '铁卫', healer: '牧师', ranger: '游侠', mage: '术士' }
 
 export const FUSIONS = [
@@ -166,6 +182,8 @@ export function mergeWarning(game, leaderId, donorId, kind='promote') {
     requiresConfirmation:kind==='promote' && (share<1 || material.grade>0 || material.xp>0 || material.skills.length>1),
     highValue:material.grade>main.grade || material.grade>=2 || material.xp>0 || material.skills.length>1,
     nextLevel:preview.level}
-  warning.fingerprint=JSON.stringify([main,material,preview])
+  const terms=[main,material,preview]
+  if(kind==='profession')terms.push(fusionCost(game,leader,donor))
+  warning.fingerprint=JSON.stringify(terms)
   return warning
 }

@@ -1,7 +1,7 @@
 <script setup>
 import KeyMark from './KeyMark.vue'
 import SuitMark from './SuitMark.vue'
-defineProps({quote:{type:Object,required:true}})
+defineProps({warnReprise:Boolean,quote:{type:Object,required:true}})
 const emit=defineEmits(['buy'])
 const labels={hint:'提示',score:'高分',bank:'镀金'}
 </script>
@@ -31,7 +31,7 @@ const labels={hint:'提示',score:'高分',bank:'镀金'}
         :aria-label="'花 '+quote.price+' 金币加一手并预选'+option.hand+'，不自动出牌'"
         @click="emit('buy',quote,option.route,$event)">付 {{ quote.price }} 金并选牌</button>
     </article>
-    <footer v-if="quote.options.length">加购后可改选，下一手免军令。也可保留金币直接出战。</footer>
+    <footer v-if="quote.options.length">加购后可改选，下一手免军令。<b v-if="warnReprise" data-reprise-warning>加购后本波不能重奏。</b><template v-else>也可保留金币直接出战。</template></footer>
   </section>
 </template>
 

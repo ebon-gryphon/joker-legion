@@ -1,10 +1,12 @@
 <script setup>
-import {ref,watch} from 'vue'
+import {computed,ref,watch} from 'vue'
+import {formationHint} from './formationHint.js'
 import {REGIMENTS} from './orders.js'
 import SuitMark from './SuitMark.vue'
 import {pixelAssetUrl} from './spriteAtlas.js'
 
-const props=defineProps({actor:Object,lines:Array})
+const props=defineProps({actor:Object,lines:Array,game:Object})
+const hint=computed(()=>formationHint(props.game))
 const emit=defineEmits(['choose'])
 const pending=ref(null)
 watch(()=>props.lines,()=>{pending.value=null})
@@ -15,10 +17,16 @@ function select(line){
 </script>
 
 <template>
-  <section class="play-lines" aria-label="本手打法" @keydown.esc.stop="pending=null">
+  <section v-if="lines.length || hint" class="play-lines" aria-label="本手打法" @keydown.esc.stop="pending=null">
     <header><img :src="pixelAssetUrl(actor.art,'jpg')" alt=""><strong>{{ actor.name }} · 本手打法</strong>
-      <span v-if="!pending">点选预览 · 自己决定是否出牌</span>
-      <span v-else>确认改点才消耗本波戏法</span>
+      <span v-if="pending">确认改点才消耗本波戏法</span>
+      <button v-else-if="hint" type="button" class="key-tab lineup" data-formation-hint
+        @click="select(hint)" :title="'只选牌和受令战团，仍需手动出牌 · '+hint.faces.join(' ')">
+        <b>按阵容</b>
+        <span>{{ hint.hand }} {{ hint.score }} 分 · {{ hint.cost ? hint.cost+' 军令' : '免军令' }}</span>
+        <span>{{ hint.profession }}{{ hint.overflow?'待安置':'' }} · 令{{ REGIMENTS[hint.target].name }}</span>
+        <span>{{ hint.why }}</span>
+      </button>
     </header>
     <div v-if="pending" class="shift-choice" data-shift-quote>
       <div><b>{{ pending.shift.from }} → {{ pending.shift.to }}　{{ pending.hand }} {{ pending.score }} 分</b>
@@ -27,7 +35,7 @@ function select(line){
       <button type="button" class="key-tab" data-cancel-shift @click="pending=null">取消</button>
       <button type="button" class="key-ink" data-confirm-shift @click="emit('choose',pending,true)">确认改点</button>
     </div>
-    <div v-else class="play-spread">
+    <div v-else-if="lines.length" class="play-spread">
       <button v-for="row in lines" :key="row.id" class="key-face play-line" type="button"
         :data-play-line="row.id" :data-points="row.score" @click="select(row)">
         <span class="line-title"><strong>{{ row.title }}</strong>
@@ -52,6 +60,10 @@ header{margin-bottom:8px;color:#cfcebb}
 header strong,.line-title strong,.shift-choice b{font:700 1.18em/1.4 var(--serif);color:#ffe4ae}
 header img{width:2em;height:2em;object-fit:cover;image-rendering:pixelated;border:1px solid #ae956d}
 header>span{margin-left:auto}
+header .lineup{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;
+  gap:4px 12px;padding:6px 12px;min-height:36px;font:inherit;color:#f3e5cc}
+.lineup b{color:#ffe4ae}
+.lineup span:last-child{color:#b0e5ce}
 .play-spread{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,305px),1fr));gap:12px}
 .play-spread .play-line,.shift-choice{
   min-width:0;padding:10px 14px;line-height:1.45;color:#eedfc7;

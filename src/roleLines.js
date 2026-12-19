@@ -11,6 +11,7 @@ import {FIELD_LIMIT, HEART_ENGINE, IRON_BANNER, MIRROR_SECONDS, RED_ECHO_HEAL} f
 import {REGIMENTS, ORDER_BOOK, echoOrderBonus, describeBonus} from './orders.js'
 import {performerOf} from './performers.js'
 import {useTrick} from './performerActions.js'
+import {pickFormationHint} from './formationHint.js'
 
 const name=type=>REGIMENTS[type].name
 const living=u=>u.hp>0 && !u.dead && u.echoUntil==null
@@ -207,6 +208,7 @@ export function playLines(game){
 // stages the two groups. The existing 复令出牌 action pays and commits.
 export function pickLine(game,line,confirmShift=false){
   if(!line || !canSelectHand(game) || game.selected.length)return false
+  if(line.id==='formation')return pickFormationHint(game,line)
   const live=playLines(game).find(r=>r.id===line.id)
   if(!live || JSON.stringify(live)!==JSON.stringify(line))return false
   // quote validated the post-selection regiment, including incoming units.

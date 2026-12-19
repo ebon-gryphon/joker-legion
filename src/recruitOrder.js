@@ -1,13 +1,14 @@
+import {readySignature,signatureCard,signatureOrder,signatureTroops} from './signature.js'
 import {issueEscort} from './escort.js'
 import {beginBranchOrder,applyBranchToMember,finishBranchOrder} from './orderBranchCombat.js'
 import {FIELD_LIMIT, HEART_ENGINE} from './campaignRules.js'
-import { waveChange } from './standingArmy.js'
+import { waveChange, addOrderStats } from './standingArmy.js'
 import { planHand } from './handPlan.js'
 import { selectedCards, playedFace, replenish } from './deck.js'
 import { ORDER_BOOK, REGIMENTS, describeBonus, scoringHand, echoOrderBonus } from './orders.js'
 import { log, effect, uid, owns, spendCharge, trigger, gainGold } from './gameState.js'
 import { addUnit, arrangeCamp, forgeUnit, drill, drillPreview,contractedUnit,deliverEnlistments } from './campArmy.js'
-import {mergeKind,mergePreview,FUSION_COST} from './forge.js'
+import {mergeKind,mergePreview,fusionCost} from './forge.js'
 import {inheritancePlan} from './talents.js'
 import { grantTraining, soldierValue } from './training.js'
 import { CAPTAIN, fieldCaptain, captainOrder } from './captainOrders.js'
@@ -32,6 +33,8 @@ export {echoOrderBonus}
 export function issueOrder(game, secondary) {
   const preview = planHand(game,game.selected,true,{secondary})
   if (!preview.canDeploy) return false
+  const scored=signatureCard(game,preview)
+  if(scored)preview.signatureCardId=scored
   const passiveCursor=game.buildPassives?.events.length || 0
   const cards = selectedCards(game, game.selected).map(card => playedFace(game, card))
   spendCharge(game,'score-ticket')
@@ -69,6 +72,7 @@ export function issueOrder(game, secondary) {
 function consumeCards(game){
   const ids = new Set(game.selected)
   if (ids.has(game.palmedCard?.id)) game.palmedCard = null
+  if (ids.has(game.returnedCardId)) delete game.returnedCardId
   game.hand = game.hand.filter(card => !ids.has(card.id))
   game.selected = []
   replenish(game)
@@ -83,7 +87,7 @@ export function pendingMerge(game,targetId){
     return plan?{kind,cost:0,result:plan.result}:null
   }
   const result=mergePreview(game,target.id,unit.id,kind)
-  return result?{kind,cost:kind==='profession'?FUSION_COST:0,result}:null
+  return result?{kind,cost:kind==='profession'?fusionCost(game,target,unit):0,result}:null
 }
 
 // A shortcut is an explicit decision about this recruit, never a standing order.
@@ -270,6 +274,9 @@ function finishOrder(game,preview,cards,joined,{secondary,pending,action,target,
     xp:recruitResult.xpGain,plannedXp:recruitResult.plannedXp,receiver:recruitResult.recipientId?{id:recruitResult.recipientId,name:recruitResult.recipientName}:null,
     summary:action==='fusion'?'新兵作为融合材料，'+displayName(target)+'获得 '+fusionXp+' 融合经验。':joined.length?preview.profession+' ×'+joined.length+' 实际入阵，征召属性 +'+preview.statBonus+'%。':reserveUnit?'上阵已满，传说领队已进入候补，保留身份、品质与星级。':'上阵已满，本手实际提供 '+recruitResult.xpGain+' 经验给'+(trainer?displayName(trainer):'接收者')+'。'},items:[...actualItems.values()],passiveEvents})
   recordOrder(game,preview,secondary,{recruit:recruitResult,scoreTrace:game.lastDeploy.scoreTrace,items:[...actualItems.values()]})
+  if(signatureOrder(game,preview,secondary,preview.signatureCardId)){
+    readySignature(game,signatureTroops(game),{orderId:game.lastDeploy.id})
+  }
   game.stats.maxChain = Math.max(game.stats.maxChain, game.chain)
   if (preview.captainGrade>preview.grade || preview.captainGrade===4) {
     const stars = QUALITIES[preview.captainGrade].name + preview.profession
@@ -327,16 +334,7 @@ function applyRegimentOrder(game, preview, joined, secondary, echo) {
     }
     waveChange(unit, () => {
       const periodBefore=unit.period
-      unit.shield = (unit.shield || 0) + (bonus.shield || 0)
-      unit.atk += bonus.force || 0
-      if (unit.type === 'healer') unit.heal += bonus.force || 0
-      unit.maxHp += bonus.vitality || 0
-      unit.hp += bonus.vitality || 0
-      if (bonus.haste) {
-        const previous = unit.period
-        unit.period = Math.max(.35, unit.period * (1 - bonus.haste / 100))
-        unit.cooldown *= unit.period / previous
-      }
+      addOrderStats(unit, bonus)
       if(captain){
         const attackGain=(bonus.force || 0)-(baseBonus.force || 0),healGain=unit.type==='healer'?attackGain:0,
           shield=(bonus.shield || 0)-(baseBonus.shield || 0),healthGain=(bonus.vitality || 0)-(baseBonus.vitality || 0),

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import test from 'node:test'
 import * as E from './engine.js'
 import {guardLine,dedicatedGuard,validHuntFocus} from './tactics.js'
@@ -54,7 +55,10 @@ function fight(g){
   while(g.phase==='battle')E.tick(g,.25)
   return g.lastCombatReport
 }
-const terminal=tacticsCheckpoint(2,'standard','rotate',12,0)
+// Recreate in 3863982 (1.15) from the repository root:
+// node --input-type=module -e "import {tacticsCheckpoint as checkpoint} from './scripts/measure-tactics.mjs';console.log(JSON.stringify(checkpoint(2,'standard','rotate',12,0)))" > scripts/fixtures/mvp115-rotate-2-w12.json
+// Keep the original A-pair comparison, including its RNG, on the earned old save.
+const terminal=JSON.parse(readFileSync(new URL('../scripts/fixtures/mvp115-rotate-2-w12.json',import.meta.url)))
 function choosePair(role){
   const g=E.restoreGame(terminal)
   for(const c of g.hand.filter(c=>c.rank==='A'))assert(E.selectCard(g,c.id))
@@ -88,6 +92,26 @@ test('标准 2 终幕同一对 A 换受令战团，预览、实战、波中续�
     assert.deepEqual([g.phase,g.baseHp,report.totals.deaths,recap.value],
       role==='knight'?['won',12,1,'1164']:['lost',0,5,'0'])
     assert.match(recap.note,role==='knight'?/列盾生效/:/未给铁卫列盾/)
+  }
+})
+
+test('新价下标准 2 轮换融合到终幕，末手对子 5 不改金币和随机数，只有派给铁卫才生效',()=>{
+  const current=tacticsCheckpoint(2,'standard','rotate',12,0)
+  for(const role of ['knight','ranger']){
+    const g=E.restoreGame(current)
+    const fives=g.hand.filter(c=>c.rank==='5')
+    assert.equal(fives.length,2)
+    for(const c of fives)assert(E.selectCard(g,c.id))
+    assert(E.setOrderTarget(g,role))
+    assert.equal(E.previewHand(g).score.total,40)
+    assert(E.deploy(g))
+    assert(E.resolveRecruit(g,g.pendingRecruit.unit.id,'training',g.allies[0].id))
+    assert.deepEqual([g.gold,g.rng],[current.gold,current.rng])
+    assert(E.beginBattle(g))
+    assert.deepEqual([g.gold,g.energy,g.rng],[89,14,1770040709])
+    const report=fight(g)
+    assert.equal(g.phase,'won')
+    assert.equal(formationRecap(report).value,role==='knight'?'1047.8':'0')
   }
 })
 

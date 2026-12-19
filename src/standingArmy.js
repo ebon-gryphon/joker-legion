@@ -24,3 +24,19 @@ export function restedSoldier(unit) {
     'legendGuard','lifeline','aim','motion','impactAt','lure']) delete rested[key]
   return Object.assign(rested, { hp:rested.maxHp, shield:0, attacks:0, cooldown:0, hitTimer:0, attackTimer:0, skillCharge:0 })
 }
+
+export const MIN_ORDER_PERIOD=.35
+
+// Numeric part only. Calling this cannot issue a second order or replay an item.
+export function addOrderStats(unit, bonus) {
+  unit.shield = (unit.shield || 0) + (bonus.shield || 0)
+  unit.atk += bonus.force || 0
+  if (unit.type === 'healer') unit.heal += bonus.force || 0
+  unit.maxHp += bonus.vitality || 0
+  unit.hp += bonus.vitality || 0
+  if (bonus.haste) {
+    const previous = unit.period
+    unit.period = Math.max(MIN_ORDER_PERIOD, unit.period * (1 - bonus.haste / 100))
+    unit.cooldown *= unit.period / previous
+  }
+}

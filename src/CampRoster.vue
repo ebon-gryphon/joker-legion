@@ -6,7 +6,7 @@ import KeyMark from './KeyMark.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import ActionPreview from './ActionPreview.vue'
 import PixelSprite from './PixelSprite.vue'
-import { FUSION_COST, mergePreview, mergeWarning, transferLabel } from './forge.js'
+import { fusionCost, fusionTierLabel, mergePreview, mergeWarning, transferLabel } from './forge.js'
 import { FUSION_PROFESSIONS, professionId, professionName, activeProfessionJobs, partnerJob, fusionProfessionNames } from './professionFusion.js'
 import { activeLessons, LESSONS } from './training.js'
 import { JOBS } from './jobs.js'
@@ -72,7 +72,7 @@ const sourceList = computed(() => [
   { label: '保留主将', unit: leader.value, type:selectedProfession.value.type, available:leaders.value.length },
   { label: '消耗材料', unit: donor.value, type:selectedProfession.value.type, available:donors.value.length },
 ])
-const price = computed(() => isFusion.value ? FUSION_COST : 0)
+const price = computed(() => isFusion.value && result.value ? fusionCost(props.game,leader.value,donor.value) : 0)
 const affordable = computed(() => props.game.gold >= price.value)
 const inheritedJobs = computed(()=>previewUnit.value ? activeProfessionJobs(previewUnit.value).map((id,i)=>i?partnerJob(id):JOBS[id]) : [])
 const professionChoices = computed(()=>[
@@ -215,7 +215,7 @@ function merge(leaderId,donorId,choice) {
         <p v-for="id in activeLessons(previewUnit)" :key="id"><strong>传承 · {{ LESSONS[id].name }}</strong> {{ LESSONS[id].text }}</p>
       </div>
       </details>
-      <TalentChoice v-if="result" :key="kind" :leader="leader" :donor="donor" :result="result" :cost="price" :gold="game.gold" :show-pair="false" :action-dock="actionDock" :workshop-scroll="isFusion"
+      <TalentChoice v-if="result" :key="kind" :leader="leader" :donor="donor" :result="result" :cost="price" :cost-note="fusionTierLabel(game,price)" :gold="game.gold" :show-pair="false" :action-dock="actionDock" :workshop-scroll="isFusion"
         @confirm="merge" @cancel="emit('close')">
         <details v-if="consumptionWarning" class="forge-rule" :open="consumptionWarning.requiresConfirmation || undefined">
           <summary class="key-disclosure">材料消耗与继承比例</summary><MergeWarning :warning="consumptionWarning"/>

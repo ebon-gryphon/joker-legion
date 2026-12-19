@@ -1,8 +1,11 @@
 <script setup>
+import {computed} from 'vue'
+import {SIGNATURES,signatureText} from './signature.js'
 import KeyMark from './KeyMark.vue'
 import { pixelAssetUrl } from './spriteAtlas.js'
-defineProps({ actor:{type:Object,required:true}, partner:{type:Object,required:true},held:Boolean })
+const props=defineProps({ actor:{type:Object,required:true}, partner:{type:Object,required:true},held:Boolean })
 defineEmits(['close'])
+const special=computed(()=>SIGNATURES[props.actor.doctrine])
 </script>
 
 <template>
@@ -13,6 +16,10 @@ defineEmits(['close'])
       <header><small>{{ actor.role }}</small><h2 id="performer-title">{{ actor.name }}</h2></header>
       <section><h3>{{ actor.skill }} <small>{{ actor.timing }} · 每波一次</small></h3><p>{{ actor.rule }}</p></section>
       <section><h3>{{ partner.name }} <small>起始搭档 · {{ held?'自动生效':'已售出，戏法仍可用' }}</small></h3><p>{{ partner.description }}</p></section>
+      <section v-if="special" data-signature-guide>
+        <h3>{{ special.name }} <small>{{ special.base }} · {{ special.pattern }}</small></h3>
+        <p>{{ special.cue }}。{{ signatureText(special) }}</p>
+      </section>
       <section><h3>起手思路</h3><p>{{ actor.opening }}</p></section>
     </div>
     <section class="performer-story" aria-labelledby="story-title">

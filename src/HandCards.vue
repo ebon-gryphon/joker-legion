@@ -10,7 +10,7 @@ const marks=computed(()=>escortMarks(props.preview?.scoreTrace))
 const emit = defineEmits(['inspect','choose'])
 const suitLabels = { '♠':'黑桃', '♥':'红桃', '♣':'梅花', '♦':'方片' }
 const factionOf = suit => CARD_SUITS.find(faction => faction.suit === suit)
-const alteration=(card,game)=>game.palmedCard?.id===card.id?'已改点':card.baseFace?'已改印':''
+const alteration=(card,game)=>game.palmedCard?.id===card.id?'已改点':game.returnedCardId===card.id?(card.baseFace?'藏牌·改印':'藏牌'):card.baseFace?'已改印':''
 </script>
 
 <template>

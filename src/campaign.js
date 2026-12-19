@@ -3,6 +3,7 @@ import {applyInheritance,newRunId,openingLines} from './legacyRun.js'
 import {waveInfo,finalWave} from './endless.js'
 import { DOCTRINES, PRINTS_PER_WAVE, HANDS_PER_WAVE, JOKER_BY_ID, WAVES, FIELD_LIMIT } from './campaignRules.js'
 import { DIFFICULTIES, SILENT_BOUNTY, commitFormation } from './tactics.js'
+import { checkFinale, commitFinale, settleElite } from './finale.js'
 import { prepareValor } from './captainOrders.js'
 import { bellPlan, deployWings } from './wingRaid.js'
 import { ORDER_BOOK, REGIMENTS } from './orders.js'
@@ -61,8 +62,10 @@ export function createGame({ seed = 'JOKER-LEGION', doctrine = 'iron', difficult
   return game
 }
 
-export function beginBattle(game) {
+export function beginBattle(game, request=null) {
   if (game.phase !== 'ready' || game.pendingRecruit || !game.allies.length) return false
+  const tactic=request==null?null:checkFinale(game,request)
+  if(request!=null && !tactic)return false
   if (game.feint) {
     const { fielded, target } = scoutRead(game)
     if (game.gold >= FEINT.stake && fielded.length >= 2 && fielded.includes(game.feint.flag)) {
@@ -81,6 +84,7 @@ export function beginBattle(game) {
   beginCombatStats(game)
   commitFormation(game)
   prepareValor(game)
+  if(tactic)commitFinale(game,tactic)
   const shield = 3 * copies(game,'ward-pin')
   if (shield) {
     for (const ally of game.allies) ally.shield += shield
@@ -106,6 +110,7 @@ export function endWave(game) {
   if (repair) { const healed=restoreBase(game,repair,{source:'gate-rivet',sourceId:'gate-rivet'});trigger(game,'gate-rivet','实际恢复 '+healed+' 生命') }
   game.stats.wavesCleared = game.wave
   recordLifeEvent(game,{kind:'end',source:'wave-clear',sourceId:'wave-'+game.wave})
+  settleElite(game)
   finishCombatStats(game,'cleared')
   game.finalWaveCleared=finalWave(game)
   if(game.finalWaveCleared){
@@ -207,6 +212,8 @@ export function nextWave(game) {
   game.soldShop = []
   const kept = game.hand.find(card => card.id === game.keptCardId)
   game.hand = kept ? [kept] : []
+  if(kept)game.returnedCardId=kept.id
+  else delete game.returnedCardId
   game.keptCardId = null
   game.deck = []
   replenish(game)

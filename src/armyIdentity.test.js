@@ -16,6 +16,7 @@ function checkpoint(seed,policy,wave=7,difficulty='standard'){
   return ()=>E.restoreGame(save)
 }
 const specialists=checkpoint(2,'specialists')
+// In the paid rotation a shortfall converts the material to training.
 const partners=checkpoint(2,'rotate')
 const march=checkpoint(9,'rotate')
 
@@ -45,7 +46,7 @@ test('第七波同一批士兵、手牌与战令，星级与副职区分两条�
   assert.equal(two.formation.value,'0')
   assert.match(two.formation.note,/未给铁卫列盾/)
   assert.deepEqual([one.damage,one.healed,one.absorbed],[5430,1955,150])
-  assert.deepEqual([two.damage,two.healed,two.absorbed],[5430,1321,436])
+  assert.deepEqual([two.damage,two.healed,two.absorbed],[5430,1446,88])
 })
 
 test('兼修只展示首个实战副职，后续传承不改变主职战团与历练',()=>{
@@ -130,9 +131,9 @@ test('亲征后将威区分可用手数与实际触发，持续读取军团信�
     E.tick(observed,.25)
   }
   const summary=companyRecap(observed.lastCombatReport)
-  assert.deepEqual([summary.valor.uses,summary.valor.orders],[1,3])
-  assert.equal(Math.round(summary.valor.damage),507)
-  assert.equal(summary.formation.value,'253.4')
+  assert.deepEqual([summary.valor.uses,summary.valor.orders],[2,3])
+  assert.equal(Math.round(summary.valor.damage),277)
+  assert.equal(summary.formation.value,'269.4')
   assert.deepEqual(E.snapshotGame(observed),E.snapshotGame(control))
   assert.deepEqual(companyRecap(E.restoreGame(E.snapshotGame(observed)).lastCombatReport),summary)
 })

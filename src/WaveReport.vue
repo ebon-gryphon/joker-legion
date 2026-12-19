@@ -1,4 +1,6 @@
 <script setup>
+import {SIGNATURES,signatureResult} from './signature.js'
+import {FINALE_NAMES,finaleResult,grantedStats,strikeAmount} from './finale.js'
 import {branchFor,reportBranch} from './orderBranches.js'
 import {LURE_RESULTS} from './lure.js'
 import {wingResult} from './wingRaid.js'
@@ -25,6 +27,13 @@ const eventsOpen=ref(false)
 watch(()=>props.combat?.waveId,()=>{eventLimit.value=24})
 const recentEnemyEvents=computed(()=>eventsOpen.value ? (props.combat?.enemyEvents || []).slice(-eventLimit.value).reverse() : [])
 const people=computed(()=>props.combat?.units.filter(row=>row.participated || row.damage || row.healed || row.taken || row.kills) || [])
+function finaleName(member){
+  const matches=people.value.filter(u=>u.name===member.name && !u.echo)
+  const index=matches.findIndex(u=>u.unitId===member.id)
+  if(matches.length<2 || index<0)return member.name
+  const row=matches[index]
+  return member.name+'（'+row.qualityLabel+row.jobLabel+' · '+(index+1)+'）'
+}
 const rounded=n=>Math.round(n || 0)
 const regiment=type=>REGIMENTS[type]?.name || type
 const escorts=computed(()=>escortSummary(props.combat))
@@ -39,6 +48,8 @@ const noFinalIncome=computed(()=>modernLife.value && props.combat?.runOutcome?.s
 const highlights=computed(()=>deriveReportHighlights(props.combat,{liveEvents:props.liveEvents}))
 const shownFormation=computed(()=>props.combat ? FORMATION_BY_ID[props.combat.formation]?.name || '阵型未记录' : props.formation)
 const shownTactics=computed(()=>props.combat ? props.combat.tacticsReport || {} : props.tactics)
+const signature=computed(()=>shownTactics.value.signature)
+const signatureTroop=id=>people.value.find(u=>u.unitId===id)?.name || props.combat.units.find(u=>u.unitId===id)?.name || id
 const lifeline=computed(()=>shownTactics.value.lifeline)
 const tiedSoldier=computed(()=>people.value.find(row=>row.unitId===lifeline.value?.unitId))
 const march=computed(()=>shownTactics.value.march)
@@ -72,6 +83,21 @@ const gateView=computed(()=> {
       <p class="report-overview"><b>{{ combat.result==='lost'?'远征失守':combat.ended?'本波守住':'本波记录' }}</b><span>{{ combat.battleDuration===undefined?'已记录交战':'交战总时长' }} {{ (combat.battleDuration ?? combat.duration).toFixed(1) }} 秒<template v-if="combat.battleDuration===undefined">（旧口径）</template></span><span v-if="combat.enemyForce">编成 {{ combat.enemyForce.regular }} · 鸣钟召来 {{ combat.enemyForce.summoned }} · 分裂幼兽 {{ combat.enemyForce.brood }} · 实际出场 {{ combat.enemyForce.total }}</span><span>剩余军令 {{ rounded(combat.energyLeft) }}</span></p>
       <div class="report-headlines"><span v-if="leaders.hand">最高牌型 <b>{{ leaders.hand }}</b></span>
         <span v-if="leaders.soldier">主要贡献 <b>{{ leaders.soldier.name }}</b> · {{ leaders.soldier.jobLabel }}</span></div>
+      <details v-if="signature && SIGNATURES[combat.doctrine]" data-signature-report>
+        <summary class="key-disclosure">{{ SIGNATURES[combat.doctrine].name }} · {{ signature.members.filter(m=>m.used).length }}/{{ signature.members.length }} 人发动</summary>
+        <p>{{ SIGNATURES[combat.doctrine].cue }}<template v-if="signature.orderId"> · 第 {{ combat.orders.findIndex(o=>o.id===signature.orderId)+1 }} 手</template><template v-if="combat.doctrine==='escape'"> · 保护 {{ signatureTroop(signature.targetId) }}</template></p>
+        <p v-for="m in signature.members" :key="m.id">{{ signatureTroop(m.id) }} #{{ m.id.split('-').pop() }} · {{ signatureResult(combat.doctrine,m) }}</p>
+      </details>
+      <details v-if="shownTactics.finale" data-finale-report>
+        <summary class="key-disclosure">{{ FINALE_NAMES[shownTactics.finale.id] }} · {{ shownTactics.finale.price }} 金 · {{ finaleResult(shownTactics.finale) }}</summary>
+        <p>末手{{ shownTactics.finale.hand }} · {{ shownTactics.finale.id==='elite'?'临时攻疗与护盾本波有效，经验保留':'仅本波生效' }}<template v-if="shownTactics.finale.id==='rush'"> · 常规治疗保留 {{ shownTactics.finale.healing*100 }}%</template></p>
+        <template v-if="shownTactics.finale.id!=='elite'">
+          <p v-for="row in shownTactics.finale.members" :key="row.id">{{ finaleName(row) }} ·
+            <template v-if="shownTactics.finale.id==='rush'">消耗 {{ row.used }}/{{ shownTactics.finale.strikes }} 次 · 实伤 {{ strikeAmount(row.damage) }} · 破盾 {{ strikeAmount(row.absorbed) }}</template>
+            <template v-else>{{ grantedStats(row) || '已达行动间隔下限' }}</template>
+          </p>
+        </template>
+      </details>
       <p v-if="formationResult" class="report-formation" :data-formation="combat.formation">
         <strong>{{ shownFormation }}</strong>
         <span title="按阵型生效时的伤害差计算，以目标当时的生命与护盾之和为限。后续护甲、护旗等效果仍会改变实际扣血。">{{ formationResult.label }} <b>{{ formationResult.value }}</b></span>

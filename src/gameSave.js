@@ -1,4 +1,6 @@
 import {activeBranch,migrateBranches,validIssuedValue} from './orderBranches.js'
+import {validSignature} from './signature.js'
+import {validFinale} from './finale.js'
 import {validCaptainReport} from './captainOrders.js'
 import {validWings,wingThreat,bellThreat,validBellFlank} from './wingRaid.js'
 import {validLure} from './lure.js'
@@ -174,6 +176,11 @@ function validHandAndTricks(data) {
     if (data.phase === 'ready' ? result !== 'planned' || target !== null : result === 'planned' || !Object.hasOwn(REGIMENTS, target)) return false
     if (result === 'active' && (data.phase !== 'battle' || data.reserveUsed)) return false
   }
+  if(data.returnedCardId!==undefined && (data.doctrine!=='sleeve' || data.wave<2 ||
+    !data.hand.some(card=>card.id===data.returnedCardId)))return false
+  const scored=data.pendingRecruit?.preview?.signatureCardId
+  if(scored!==undefined && (!['iron','sleeve'].includes(data.doctrine) || !data.pendingRecruit.preview.scoringIds.includes(scored) ||
+    (data.doctrine==='iron' && !data.trickUsed)))return false
   if (data.keptCardId != null && (!data.trickUsed || data.doctrine !== 'sleeve' ||
       !['shop','retired'].includes(data.phase) || !data.hand.some(card => card.id === data.keptCardId))) return false
   if (data.palmedCard != null) {
@@ -384,6 +391,15 @@ function validResources(data) {
   }
   if (!validWings(data) || (wings && (data.phase==='ready' || !wingThreat(data.wave,data.schedule,data.difficulty) ||
     data.enemies.some(u=>wings.includes(u.id) && u.type!=='bat')))) return false
+  const signature=data.tacticsReport?.signature
+  if (!validSignature(signature,data.combatLedger,data.phase))return false
+  if(signature){
+    if(data.combatLedger.doctrine!==data.doctrine)return false
+    if(data.doctrine!=='sleeve' && !data.trickUsed)return false
+    if(data.doctrine==='scarlet' && signature.targetId!==lure?.unitId)return false
+    if(data.doctrine==='escape' && (!rope?.saved || signature.targetId!==rope.unitId))return false
+  }
+  if (!validFinale(data.tacticsReport?.finale,data.combatLedger,data.phase))return false
   if (!validCaptainReport(data.tacticsReport) || !validGuardLine(data.tacticsReport,data.formation) ||
       (data.tacticsReport?.march && !data.royalMarch) ||
       (data.tacticsReport?.valor && (data.phase==='ready' || data.tacticsReport.valor.orders>data.stats.deploys)) ||
@@ -469,7 +485,7 @@ function migrateExpedition(data) {
   const legacyHands = data.handsBought === undefined && data.paidHandsLeft === undefined
   const pristine = createGame({ seed: data.seed, doctrine: data.doctrine, difficulty: data.difficulty,mode:data.mode })
   for (const key of Object.keys(pristine)) if (Object.hasOwn(data, key)) pristine[key] = data[key]
-  for (const key of ['bonusDiscard','runId','inheritance']) if (Object.hasOwn(data, key)) pristine[key] = data[key]
+  for (const key of ['bonusDiscard','runId','inheritance','returnedCardId']) if (Object.hasOwn(data, key)) pristine[key] = data[key]
   // Completed six-wave records remain completed; active old expeditions continue to twelve.
   // Keep the last successful ID for explaining a stale suggestion. Eligibility
   // is checked against the live army and the new material on every placement.

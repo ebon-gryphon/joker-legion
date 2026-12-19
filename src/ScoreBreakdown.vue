@@ -46,9 +46,11 @@ function effects(item){
       <b>{{ row.label }}</b> {{ row.actual?.reason || row.reason }}
     </p>
     <p v-if="outcome.legendaryAlternative" class="score-conditional">{{ outcome.legendaryAlternative }}</p>
+    <slot name="notice"/>
     <p class="score-order-effect">{{ trace.order.label }}<small v-if="trace.order.crownMultiplier>1"> · 已含同花王冠 25% 强化</small></p>
     </template>
     <div v-if="details || detailsOnly" class="score-details">
+      <slot/>
       <p v-if="trace.order.branch" data-score-branch><b>{{ trace.order.branch.name }} Lv.{{ trace.order.branch.level }}</b> · {{ trace.order.branch.description }}</p>
       <h4>按顺序计分</h4>
       <div class="score-ledger-row"><span>牌型基础筹码</span><b>＋{{ trace.hand.baseChips }}</b></div>

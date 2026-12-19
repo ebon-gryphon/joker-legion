@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { join,resolve } from 'node:path'
 import * as E from '../src/engine.js'
 import { rankOf } from '../src/orders.js'
-import { workshopPairs } from '../src/forge.js'
+import { workshopPairs, fusionCost } from '../src/forge.js'
 import { printingCost } from '../src/deck.js'
 import {shopActionAvailability} from '../src/fieldShop.js'
 
@@ -123,7 +123,8 @@ export function runBuildStrategy(route,{fixtures=true,onStart,onBattleStart,onBa
     const pairs=workshopPairs(game)
     const ascending=pairs.ascend[0]
     const promoting=pairs.promote[0]
-    const combining=game.allies.length>=3 && game.gold>=5?pairs.profession.slice().sort((a,b)=>
+    const combining=game.allies.length>=3?pairs.profession
+      .filter(({leader,donor})=>game.gold>=fusionCost(game,leader,donor)).sort((a,b)=>
       (b.leader.atk+b.leader.heal)-(a.leader.atk+a.leader.heal) || a.leader.id.localeCompare(b.leader.id))[0]:null
     const pair=ascending || promoting || combining,kind=ascending?'ascend':promoting?'promote':'profession'
     if(pair)act('forge',{leaderId:pair.leader.id,donorId:pair.donor.id,kind,leader:pair.leader.name,donor:pair.donor.name},()=>E.forgeUnit(game,pair.leader.id,pair.donor.id,kind))

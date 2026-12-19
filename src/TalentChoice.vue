@@ -7,7 +7,7 @@ import TalentBadge from './TalentBadge.vue'
 import KeyMark from './KeyMark.vue'
 
 const props = defineProps({
-  leader: Object, donor: Object, result: Object, cost: {type:Number,default:0}, gold: Number,
+  leader: Object, donor: Object, result: Object, cost: {type:Number,default:0}, costNote: String, gold: Number,
   disabled: Boolean, workshopScroll: Boolean, actionDock: Object, showPair: {type:Boolean,default:true},
 })
 const emit = defineEmits(['confirm','cancel'])
@@ -73,7 +73,7 @@ function confirm() {
     <slot/>
     <Teleport :to="actionDock || 'body'" :disabled="!actionDock">
     <footer class="fusion-actions forge-commit">
-      <small :id="'fusion-status-'+leader.id+'-'+donor.id">{{ cost ? cost+' 金币' : '免费融合' }}<template v-if="blockedReason"> · {{ blockedReason }}</template></small>
+      <small :id="'fusion-status-'+leader.id+'-'+donor.id"><template v-if="costNote">{{ costNote }} · </template>{{ cost ? cost+' 金币' : '免费融合' }}<template v-if="blockedReason"> · {{ blockedReason }}</template></small>
       <button type="button" class="secondary-button key-ink" @click="emit('cancel')">取消</button>
       <button type="button" class="gold-button key-command" data-fusion-confirm :aria-describedby="'fusion-status-'+leader.id+'-'+donor.id" :disabled="!accepted" @click="confirm"><KeyMark name="forge"/>确认融合</button>
     </footer>

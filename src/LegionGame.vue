@@ -10,6 +10,7 @@ import OrderTargets from './OrderTargets.vue'
 import TableMuster from './TableMuster.vue'
 import ArmyRecap from './ArmyRecap.vue'
 import HandRoutes from './HandRoutes.vue'
+import {SIGNATURES,signatureHint,signatureOf,signatureStatus,signatureText} from './signature.js'
 import PlayLines from './PlayLines.vue'
 import ExtraHandOffer from './ExtraHandOffer.vue'
 import {extraHandOffer,buyAndSelect} from './extraHandOffer.js'
@@ -72,7 +73,7 @@ import { PAY_WAGONS, plannedWagon, activeWagon } from './convoy.js'
 import { REGIMENTS } from './orders.js'
 import EnemyPortrait from './EnemyPortrait.vue'
 import { HOSTILE, DIFFICULTIES, FORMATION_BY_ID, nextChime, scoutWave, canFocus, dedicatedGuard } from './tactics.js'
-import { FUSION_BY_ID, FUSION_COST, workshopPairs, mergeWarning,mergePreview,mergeKind } from './forge.js'
+import { FUSION_BY_ID, fusionCost, fusionTierLabel, workshopPairs, mergeWarning,mergePreview,mergeKind } from './forge.js'
 import { fusionProfessionNames } from './professionFusion.js'
 import MergeWarning from './MergeWarning.vue'
 import {reportLeaders} from './reportView.js'
@@ -81,6 +82,8 @@ import EconomySummary from './EconomySummary.vue'
 import BuildPassives from './BuildPassives.vue'
 import {playerLifeView} from './playerLife.js'
 import FeintTable from './FeintTable.vue'
+import FinaleChoice from './FinaleChoice.vue'
+import { FINALE, finaleHint } from './finale.js'
 import { dailySeed, dailyRecordKey, betterDailyRun, validDailyRecord } from './daily.js'
 import { CARD_CATALOG, getCardDesign } from './cardCatalog.js'
 import TutorialCoach from './TutorialCoach.vue'
@@ -173,7 +176,7 @@ const inspectedSoldier = computed(()=>game.value.allies.find(unit=>unit.id===fie
 let soldierReturnDesk = 'field'
 let panelTrigger
 const controlArt = Object.fromEntries(['stamps','ink','ticket','banner','tab'].map(material => [
-  '--control-' + material, 'url("' + pixelAssetUrl('control-' + material) + '")',
+  '--control-' + material, 'url("' + new URL(pixelAssetUrl('control-' + material), document.baseURI).href + '")',
 ]))
 const orderDetails = ref(false)
 const comparing=ref(false),pairMark=ref(null)
@@ -242,7 +245,7 @@ function togglePresentation() {
   if(!presentationEnabled.value){skipPresentation();battlefieldCues=[];presentationEvents.value=[]}
 }
 let receiptTimer
-const campTabs = [['orders','出牌征兵'],['feint','亮假旗'],['forge','升星融合'],['brief','阵型军议'],['press','牌匠改印']]
+const campTabs = [['orders','出牌征兵'],['feint','亮假旗'],['forge','升星融合'],['brief','阵型军议'],['press','牌匠改印'],['finale','压轴战术']]
 const shopTabs = [['brief','下波军情'],['report','本波战报']]
 const trickArmed = ref(false), palmId = ref(null)
 const hero = computed(() => performerOf(game.value.doctrine))
@@ -300,9 +303,10 @@ function openSupplies() {
   setDesk('supply')
   save()
 }
-const deskStamps = { orders:'cards', feint:'trick', forge:'forge', brief:'enemies', press:'press', watch:'time', supply:'order', market:'coin', college:'book', report:'order' }
+const deskStamps = { orders:'cards', feint:'trick', forge:'forge', brief:'enemies', press:'press', finale:'order', watch:'time', supply:'order', market:'coin', college:'book', report:'order' }
 const battleTabs = [['watch','战况']]
-const deskTabs = computed(()=>(game.value.phase==='ready' ? campTabs : game.value.phase==='shop' ? shopTabs : battleTabs).filter(([id])=>feature(id)))
+const deskTabs = computed(()=>(game.value.phase==='ready' ? campTabs : game.value.phase==='shop' ? shopTabs : battleTabs)
+  .filter(([id])=>feature(id) && (id!=='finale' || finaleAvailable.value)))
 const deskName = computed(() => [...campTabs, ...shopTabs, ...battleTabs, ['soldier','士兵详情'],['supply','选择补给'],['victory','守城战报'],['market','小丑商店']].find(([id]) => id === desk.value)?.[1] || '随军手册')
 function setDesk(id, trigger) {
   comparing.value=false
@@ -367,6 +371,10 @@ const savedGame = ref(null), storageAvailable = ref(true), reducedMotion = ref(m
 const savedRunOptions={includeResult:true,onSaveError:()=>{storageAvailable.value=false}}
 const tableQuery=matchMedia('(min-width:1024px) and (orientation:landscape)')
 const desktopTable=ref(tableQuery.matches)
+const finaleAvailable=computed(()=>desktopTable.value && game.value.phase==='ready' && game.value.wave>=FINALE.fromWave && !game.value.pendingRecruit)
+watch(finaleAvailable,available=>{
+  if(!available && desk.value==='finale' && game.value.phase==='ready')setDesk('orders')
+})
 const signalSlot=ref(null),noteSlot=ref(null),trickSlot=ref(null),coachSlot=ref(null),dealSlot=ref(null),commandSlot=ref(null)
 function resizeTable(){desktopTable.value=tableQuery.matches}
 const handDesk=computed(()=>desk.value==='orders' || (desktopTable.value && desk.value==='field' && game.value.phase==='ready'))
@@ -577,6 +585,9 @@ const voiceArmed=computed(()=>trickArmed.value && hero.value.id==='voice')
 const preview = computed(() => previewHand(game.value, game.value.selected,{
   secondary:voiceArmed.value ? palmId.value : null,
 }))
+const signatureLine=computed(()=>signatureHint(game.value,preview.value,voiceArmed.value?palmId.value:null))
+const signature=computed(()=>SIGNATURES[game.value.doctrine])
+const signatureNote=computed(()=>signatureStatus(game.value))
 const wagon = computed(() => activeWagon(game.value))
 const takenWagon = computed(() => PAY_WAGONS.find(item => item.id === game.value.convoyTaken))
 const wagonHint = computed(() => {
@@ -644,7 +655,13 @@ function tryLine(line,confirmShift){
   }
   finishSelection(true)
 }
-const readyHint=computed(()=>canCompare.value && !selectedCount.value && escortHint(game.value) || handRestHint(game.value))
+const finishHint=computed(()=>finaleAvailable.value && preview.value?.canDeploy && finaleHint(game.value,preview.value.scoreTrace))
+const warnReprise=computed(()=>finaleAvailable.value && !game.value.handsBought &&
+  game.value.combatLedger?.orders.at(-1)?.scoreTrace?.hand?.level>=2)
+const readyHint=computed(()=>{
+  if(finaleAvailable.value && !game.value.handsLeft)return '手数已尽。可用「压轴战术」强化本波，或留金出战。'
+  return canCompare.value && !selectedCount.value && escortHint(game.value) || handRestHint(game.value)
+})
 const kept=computed(()=>canCompare.value && heldPair(game.value,pairMark.value))
 const growthPreview=computed(()=>canCompare.value && !comparing.value && growthOption(game.value,preview.value))
 const trainingExample=computed(()=>{
@@ -742,14 +759,24 @@ function purchaseHand(event) {
 const redrawFee = computed(() => rules.redrawPrice(game.value))
 const canDiscard = computed(() => ordersOpen.value && selectedCount.value > 0 &&
   (game.value.discards > 0 || (game.value.phase === 'ready' && game.value.gold >= redrawFee.value)))
-function sendArmy() {
+function sendArmy(choice) {
   if(game.value.pendingRecruit){setDesk('orders');return}
+  if(choice && (desk.value!=='finale' || !finaleAvailable.value))return
   cancelTrick()
-  if (rules.beginBattle(game.value)) { updateOnboarding(game.value,'battle');manualPaused.value = false;audio.play('deploy');save() }
+  const started=choice ? rules.beginBattle(game.value,choice) : rules.beginBattle(game.value)
+  if (started) { updateOnboarding(game.value,'battle');manualPaused.value = false;audio.play('deploy');save() }
+  else if(choice)note('出战条件已变化，请重新选择战术。')
 }
 const pairs = computed(() => workshopPairs(game.value))
 const availableRecipes = computed(() => pairs.value.profession.length)
-const workshopHint = computed(() => pairs.value.ascend.length ? '可升品质 · 免费融合' : availableRecipes.value ? (game.value.gold < FUSION_COST ? '材料齐 · 需 ' + FUSION_COST + ' 金币' : availableRecipes.value + ' 种职业可融合') : pairs.value.promote.length ? '有士兵可升星' : '查看升星与融合配方')
+const workshopHint = computed(() => {
+  if(pairs.value.ascend.length)return '可升品质 · 免费融合'
+  if(!availableRecipes.value)return pairs.value.promote.length ? '有士兵可升星' : '查看升星与融合配方'
+  const fee=Math.min(...pairs.value.profession.map(({leader,donor})=>fusionCost(game.value,leader,donor)))
+  return (game.value.gold<fee?'材料齐':availableRecipes.value+' 种职业可融合')+' · '+fee+' 金币起'
+})
+const dragFusionCost=computed(()=>quickMembers.value && promotionPending.value?.kind==='profession'
+  ? fusionCost(game.value,quickMembers.value.leader,quickMembers.value.donor) : 0)
 function forge(leader, donor, kind, choice) {
   const before=rules.snapshotGame(toRaw(game.value))
   if (!rules.forgeUnit(game.value, leader, donor, kind,choice)) return false
@@ -1316,10 +1343,11 @@ onBeforeUnmount(() => {
           <div v-else-if="trickArmed && fieldSide" class="unit-picker">
             <button v-if="crossed" type="button" class="key-ink" :data-recall="crossed.id" @click="playTrick(crossed.id)">引回{{ crossed.name }} #{{ crossed.id.split('-').pop() }}</button>
             <span v-else>{{ hero.cue }}</span><select class="key-select" aria-label="从名册选目标" @change="playTrick($event.target.value)">
-              <option value="">从名册选择…</option><option v-for="(u,i) in trickTargets" :key="u.id" :value="u.id">{{ u.suit }}{{ u.rank }} {{ displayName(u) }} · {{ Math.ceil(u.hp) }} 生命 · {{ i+1 }}</option>
+              <option value="">从名册选择…</option><option v-for="(u,i) in trickTargets" :key="u.id" :value="u.id">{{ u.suit }}{{ u.rank }} {{ displayName(u) }}{{ signatureOf(game,u)?' · '+signature.name:'' }} · {{ Math.ceil(u.hp) }} 生命 · {{ i+1 }}</option>
             </select>
           </div>
           <span v-else-if="crossed" class="trick-hint" data-recall-hint>{{ crossed.name }}越过前排 · 可引回</span>
+          <span v-else-if="signatureNote && !trickArmed" class="trick-hint" data-signature-status :title="signatureText(signature)">{{ signatureNote }}</span>
           <span v-else class="trick-hint">{{ trickArmed ? '点选要改点的手牌' : trickBlock || (hero.id==='mirror' && game.allies.length>=rules.FIELD_LIMIT ? '满编 · 点友军镜附' : hero.cue) }}</span>
           <button class="trick-toggle key-tab" :aria-pressed="trickArmed" :disabled="!!trickBlock && !trickArmed" @click="armTrick"><KeyMark name="trick"/>{{ trickArmed?'取消':game.trickUsed?'已用':sleeveOpen?'选牌留袖':'用戏法' }}</button>
         </section>
@@ -1337,7 +1365,7 @@ onBeforeUnmount(() => {
         </Teleport>
         <nav v-show="desktopTable || desk==='field'" class="scene-tools" aria-label="战场操作">
           <button v-for="([id,label],index) in deskTabs" :key="id" class="key-tab" :data-tool="id" :aria-pressed="desk===id || id==='orders' && handDesk"
-            :aria-keyshortcuts="'Alt+'+(index+1)" :title="(id==='forge'?workshopHint:label)+' · Alt+'+(index+1)" @click="setDesk(id,$event.currentTarget)">
+            :aria-keyshortcuts="'Alt+'+(index+1)" :title="(id==='forge'?workshopHint:id==='finale'?'压轴战术 · 用金币强化本波，也可留金出战':label)+' · Alt+'+(index+1)" @click="setDesk(id,$event.currentTarget)">
             <KeyMark :name="deskStamps[id]"/><b>{{ label }}</b><kbd aria-hidden="true">{{ index+1 }}</kbd><i v-if="id==='forge' && (pairs.promote.length || pairs.ascend.length || availableRecipes)" aria-label="可整编"></i>
           </button>
         </nav>
@@ -1347,7 +1375,7 @@ onBeforeUnmount(() => {
           <small v-if="game.phase==='battle' && desk==='field' && game.enemies.some(e=>e.quarryId)" class="feint-call hostile-cue" aria-label="刺客追击目标"><HudMark name="lock"/> {{ game.allies.find(a=>a.id===game.enemies.find(e=>e.quarryId)?.quarryId)?.name || '重新寻敌' }}</small>
           <small v-if="game.phase==='battle' && feintHint && desk==='field'" class="feint-call">{{ feintHint }}</small>
           <button v-if="game.phase==='ready' && !liveAllies.length && desk!=='orders'" class="field-advance key-command" @click="setDesk('orders',$event.currentTarget)"><KeyMark name="cards"/>打开手牌 ↗</button>
-          <button v-else-if="game.phase==='ready'" class="field-advance key-command" :disabled="!liveAllies.length" @click="sendArmy"><KeyMark name="allies"/>{{ game.pendingRecruit?"安置满编新兵":"全军出战 ↗" }}</button>
+          <button v-else-if="game.phase==='ready'" class="field-advance key-command" :disabled="!liveAllies.length" @click="sendArmy()"><KeyMark name="allies"/>{{ game.pendingRecruit?"安置满编新兵":"全军出战 ↗" }}</button>
           <button v-else-if="game.phase==='shop' && desk==='market' && (game.mode==='endless'||game.wave<waves.length)" class="field-advance key-command" :disabled="!game.rewardChosen" @click="advance"><KeyMark name="allies"/>迎战第 {{ game.wave+1 }} 波 ↗</button>
           <button v-else-if="desktopTable && game.phase==='battle' && paused && !hasModal && !trickArmed" class="field-advance key-command" @click="togglePause"><KeyMark name="time"/>继续交战</button>
         </div>
@@ -1381,6 +1409,8 @@ onBeforeUnmount(() => {
           </article>
           <SoldierSheet :game="game" @forget="forgetSkill" v-else-if="desk==='soldier' && inspectedSoldier" :readonly="game.phase==='battle'" :advanced="feature('champion')" :unit="inspectedSoldier" :champion="game.champion" @lock="lockSoldier" @champion="chooseChampion"/>
           <FeintTable v-else-if="desk==='feint'" :game="game" @choose="chooseFlag"/>
+          <FinaleChoice v-else-if="desk==='finale' && finaleAvailable" :game="game"
+            @cancel="setDesk('orders')" @forge="setDesk('forge')" @confirm="sendArmy"/>
           <section v-else-if="handDesk && !game.pendingRecruit" class="hand-section">
           <div v-if="desktopTable" ref="dealSlot" class="poker-rail"></div>
           <div v-if="desktopTable" ref="commandSlot" class="poker-command-slot"></div>
@@ -1391,8 +1421,8 @@ onBeforeUnmount(() => {
             class="reroute-hint">上阵缺游侠 · 选择「替换上阵」并把集火改派给新游侠，可启用「{{ preview.branch.name }}」。</div>
           <div class="poker-body">
           <HandRoutes v-if="comparing && routes.length" :routes="routes" :side-routes="sideRoutes" :pinned="!!selectedCount" @choose="previewRoute"/>
-          <ExtraHandOffer v-if="extraQuote" :quote="extraQuote" @buy="buyLine"/>
-          <PlayLines v-else-if="playOptions.length" :actor="hero" :lines="playOptions" @choose="tryLine"/>
+          <ExtraHandOffer v-if="extraQuote" :quote="extraQuote" :warn-reprise="warnReprise" @buy="buyLine"/>
+          <PlayLines v-else-if="linesOpen" :game="game" :actor="hero" :lines="playOptions" @choose="tryLine"/>
           <div class="order-cards">
           <Teleport :to="dealSlot || 'body'" :disabled="!desktopTable || !dealSlot">
           <div class="hand-heading"><h2>出牌征兵</h2>
@@ -1402,7 +1432,7 @@ onBeforeUnmount(() => {
             <button v-if="canCompare" type="button" data-compare-hands class="key-tab" :aria-expanded="comparing"
               :disabled="!game.paidHandsLeft && game.energy<2" :aria-controls="comparing?'hand-routes':undefined"
               :title="!game.paidHandsLeft && game.energy<2?'军令不足':'比较当前手牌的分数、培养与战术选择'" @click="showRoutes">{{ comparing?'收起比较':'比较打法' }}</button>
-            <button v-if="feature('advanced') || game.handsLeft===0" class="buy-hand key-tab" :disabled="game.gold < handPrice" :title="game.gold < handPrice ? '还差 ' + (handPrice - game.gold) + ' 金币' : '增加本波一次出牌，下一手免军令'" @click="purchaseHand"><KeyMark name="coin"/>加一手 · {{ handPrice }} 金</button>
+            <button v-if="feature('advanced') || game.handsLeft===0" class="buy-hand key-tab" :disabled="game.gold < handPrice" :title="game.gold < handPrice ? '还差 ' + (handPrice - game.gold) + ' 金币' : warnReprise?'下一手免军令，加购后本波不能重奏':'增加本波一次出牌，下一手免军令'" @click="purchaseHand"><KeyMark name="coin"/>加一手 · {{ handPrice }} 金</button>
             <button class="hand-options key-tab" :aria-expanded="orderDetails" aria-controls="order-details" @click="toggleOrderDetails">{{ orderDetails?'收起详情':feature('forge')?'整编与战令':'战令详情' }}</button>
           </div>
           </Teleport>
@@ -1437,7 +1467,11 @@ onBeforeUnmount(() => {
               </template>
             </span>
           </div>
-          <ScoreBreakdown v-if="selectedCount && preview.scoreTrace" :trace="preview.scoreTrace" :training-example="trainingExample"/>
+          <ScoreBreakdown v-if="selectedCount && preview.scoreTrace" :trace="preview.scoreTrace" :training-example="trainingExample">
+            <template #notice><p v-if="signatureLine" class="score-order-effect" data-signature-hint>{{ signatureLine }}</p></template>
+            <p v-if="signatureLine">{{ signatureText(signature) }}</p>
+            <p v-if="finishHint" data-finale-hint>{{ finishHint }}</p>
+          </ScoreBreakdown>
           <div v-if="growthPreview" class="route-growth" data-growth-preview>
             <b>{{ growthPreview.name }} · {{ growthPreview.result }}</b>
             <span>{{ growthPreview.price ? '融合 '+growthPreview.price+' 金' : '免费' }} · {{ growthPreview.material }}</span>
@@ -1586,7 +1620,7 @@ onBeforeUnmount(() => {
       <section v-else-if="promotionPending" ref="modalEl" class="modal confirm-modal quick-promotion-confirm" role="dialog" aria-modal="true" aria-labelledby="promotion-title">
         <h2 id="promotion-title">{{ promotionPending.viaDrill?'整编预览':'升星预览' }}</h2>
         <TalentChoice v-if="quickMembers" :leader="quickMembers.leader" :donor="quickMembers.donor" :result="quickMembers.result"
-          :cost="promotionPending.kind==='profession'?FUSION_COST:0" :gold="game.gold" :disabled="!quickPromotionWarning"
+          :cost="dragFusionCost" :cost-note="fusionTierLabel(game,dragFusionCost)" :gold="game.gold" :disabled="!quickPromotionWarning"
           @cancel="promotionPending=null" @confirm="confirmQuickPromotion">
           <MergeWarning v-if="quickPromotionWarning" :warning="quickPromotionWarning"/>
           <p v-if="promotionPending.changed">材料信息已更新，请重新核对后确认。</p>
@@ -1620,3 +1654,12 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
+
+<style>
+@media(min-width:1024px) and (max-width:1399px) and (orientation:landscape){
+  #app .scene-shell .scene-tools:has([data-tool=finale]) button{padding-inline:8px;gap:4px}
+}
+@media(min-width:1024px) and (max-width:1199px) and (orientation:landscape){
+  #app .scene-shell .scene-tools:has([data-tool=finale]) .key-mark{display:none}
+}
+</style>

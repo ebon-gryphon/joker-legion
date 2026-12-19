@@ -1,4 +1,5 @@
 <script setup>
+import {SIGNATURES} from './signature.js'
 import {LEGACY_NODES,terminalPhase} from './legacyRules.js'
 import KeyMark from './KeyMark.vue'
 import { computed, nextTick, onMounted, ref } from 'vue'
@@ -74,6 +75,7 @@ onMounted(() => table.value?.querySelector(savedPrimary())?.focus({preventScroll
           <div class="skill-heading"><strong>{{ selected.skill }}</strong><small>{{ selected.timing }} · 每波一次</small></div>
           <p>{{ selected.rule }}</p>
           <div class="casting-opening"><b>{{ selected.partner }}</b>{{ selected.lead }}</div>
+          <div v-if="SIGNATURES[selected.doctrine]" class="casting-opening" data-signature-intro><b>{{ SIGNATURES[selected.doctrine].name }}</b>{{ SIGNATURES[selected.doctrine].base }} · {{ SIGNATURES[selected.doctrine].cue }}</div>
           <button class="build-link key-link" @click="emit('guide','performer')"><KeyMark name="trick"/>故事与打法 ↗</button>
         </div>
       </div>

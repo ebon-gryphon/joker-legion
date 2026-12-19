@@ -8,7 +8,7 @@ import * as E from '../src/engine.js'
 import {faceOf,slotOf} from '../src/gameState.js'
 import {TRAINING_COST,MAX_ORDER_LEVEL,rankOf,scoringHand} from '../src/orders.js'
 import {professionId} from '../src/professionFusion.js'
-import {professionTransfer,FUSION_COST,materialShare} from '../src/forge.js'
+import {professionTransfer,FUSION_COST,fusionCost,materialShare} from '../src/forge.js'
 import {playLines} from '../src/roleLines.js'
 import {availableHands} from '../src/handRoutes.js'
 
@@ -18,7 +18,7 @@ const select=(g,ids)=>ids.forEach(id=>assert(E.selectCard(g,id)))
 const total=(rows,key)=>rows.reduce((n,r)=>n+r[key],0)
 const branchFor=(g,key)=>g.handLevels[key]===1?({high:'hold',pair:'rescue',three:'snipe'})[key]:undefined
 
-function buy(g){
+export function buy(g){
   const {rng,gold,crystals,handsLeft}=g,cost=E.extraHandPrice(g)
   assert(E.buyExtraHand(g,cost))
   assert.deepEqual([g.rng,g.gold,g.crystals,g.handsLeft],[rng,gold-cost,crystals,handsLeft+1])
@@ -116,7 +116,7 @@ function selectPattern(g,held){
 
 // Pending recruit payments precede the order receipt. Never borrow income
 // that is still pending or infer it from the net balance after a paid merge.
-function place(g,policy,hand){
+export function place(g,policy,hand,allowPartner=true){
   let spent=0
   while(g.pendingRecruit){
     const {unit}=g.pendingRecruit
@@ -133,20 +133,23 @@ function place(g,policy,hand){
         continue
       }
     }
-    if(policy.arm==='partner' && g.pendingRecruit.source!=='enlist' && g.gold>=FUSION_COST){
+    if(allowPartner && policy.arm==='partner' && g.pendingRecruit.source!=='enlist'){
       const partner=g.allies.find(u=>!u.locked && professionTransfer(u,unit).tier==='firstPartner' &&
-        E.pendingMerge(g,u.id)?.kind==='profession' && materialShare(g,u,unit,'profession')>0)
+        g.gold>=fusionCost(g,u,unit) && E.pendingMerge(g,u.id)?.kind==='profession' && materialShare(g,u,unit,'profession')>0)
       if(partner){
         const fee=E.pendingMerge(g,partner.id).cost
         hand.placement={id:unit.id,job:professionId(unit),target:partner.id,primary:professionId(partner),
           share:materialShare(g,partner,unit,'profession'),action:'quick-fusion'}
-        assert.equal(fee,FUSION_COST)
+        assert.equal(fee,fusionCost(g,partner,unit))
+        assert(fee<=g.gold)
         assert(E.resolveRecruit(g,unit.id,'quick-fusion',partner.id))
         spent+=fee
         continue
       }
     }
-    assert(E.resolveRecruit(g,unit.id,'training',target))
+    const recipient=policy.trainingTarget?.(g,target) ?? target
+    assert(E.resolveRecruit(g,unit.id,'training',recipient))
+    if(hand)hand.placement.target=recipient
   }
   return spent
 }
@@ -315,7 +318,7 @@ function checkPartners(rows){
 function measure(){
   const first=Number(process.argv[2]??37),count=Number(process.argv[3]??36)
   assert([first,count].every(n=>Number.isSafeInteger(n) && n>0))
-  const out=new URL('../output/mvp115-core/gold/',import.meta.url)
+  const out=new URL('../output/mvp116-core/gold/',import.meta.url)
   mkdirSync(out,{recursive:true})
   const write=(name,value)=>writeFileSync(new URL(name+'.json',out),JSON.stringify(value,null,2)+'\n')
   const ways=example(true),fallback=example(false)

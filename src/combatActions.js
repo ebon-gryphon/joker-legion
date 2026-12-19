@@ -1,4 +1,6 @@
+import {onLureArrival,onLuredAttack,onSignatureAttack,thirdPikeHit} from './signatureCombat.js'
 import {detonateEscort,ambushOnAttack} from './escort.js'
+import {regularHealing, rushStrike} from './rushCombat.js'
 import {launchBookArrow} from './orderBranchCombat.js'
 import {LANTERN_DELAY} from './campaignRules.js'
 import {applyTalents} from './talentCombat.js'
@@ -80,7 +82,7 @@ function followMirror(game, unit, target, healing = false) {
   if (unit.mirrorUntil == null || unit.hp <= 0 || target.hp <= 0 || (healing && target.hp >= target.maxHp)) return
   const source = { system:'mirror', label:'镜中替身 · ' + displayName(unit) }
   const flight = launchMissile(game, unit, target, 'mirror', '#cfb0ff')
-  if (healing) healUnit(game, target, unit.heal * (game.formation === 'spread' ? .8 : 1), flight, source)
+  if (healing) healUnit(game, target, regularHealing(game, unit.heal), flight, source)
   else damageUnit(game, target, unit.atk, flight, source)
 }
 
@@ -139,7 +141,7 @@ function professionAction(game, unit, target, healing, flight) {
       .sort((a,b)=>a.hp/a.maxHp-b.hp/b.maxHp)[0]
     if (friend) {
       const boost = jobs.includes('medic') && friend.hp < friend.maxHp*.5 ? 2 : 1
-      game.waveReport[unit.type].healed += healUnit(game,friend,unit.heal * boost * (game.formation==='spread'?.8:1),flight, unit)
+      game.waveReport[unit.type].healed += healUnit(game,friend,regularHealing(game, unit.heal * boost),flight, unit)
     }
   }
   let foe = healing ? null : target
@@ -179,8 +181,9 @@ function professionAction(game, unit, target, healing, flight) {
       if (['pike','blade','alchemist'].includes(id) || (id === 'fire' && third)) {
         const nearby = enemies.filter(e => e !== foe && (id === 'pike' ?
           Math.abs(e.y-foe.y)<27 && e.x >= foe.x-5 && e.x-foe.x<95 : distance(e,foe)<78))
-          .sort((a,b)=>distance(a,foe)-distance(b,foe)).slice(0,id === 'fire' ? 3 : 1)
-        for (const e of nearby) damageUnit(game,e,unit.atk*.8,flight, unit)
+          .sort((a,b)=>distance(a,foe)-distance(b,foe))
+        for (const e of nearby.slice(0,id === 'fire' ? 3 : 1)) damageUnit(game,e,unit.atk*.8,flight, unit)
+        if(id==='pike')thirdPikeHit(game,unit,nearby[1],flight,damageUnit)
       }
     }
   }
@@ -237,10 +240,14 @@ function attack(game, unit, target, onAction, focus, redirected, diverted) {
     const remaining = target.hp + (target.shield || 0)
     game.tacticsReport.extraDamage += Math.min(remaining, direct) - Math.min(remaining, beforeFormation)
   }
-  if (unit.side === 'enemy') formationDamage(game, target, direct, false, flight, unit)
-  else {
+  let primaryDamage=0
+  if (unit.side === 'enemy') {
+    formationDamage(game, target, direct, false, flight, unit)
+    onLuredAttack(game,unit,target,damageUnit)
+  } else {
     const shield = target.shield || 0
     const damage = damageUnit(game,target,direct,flight,unit)
+    primaryDamage=damage
     if (focus) {
       focus.strikes++
       if (focus.intercept && dedicatedGuard(unit)) focus.intercept.strikes++
@@ -276,11 +283,13 @@ function attack(game, unit, target, onAction, focus, redirected, diverted) {
   if (unit.side === 'ally') {
     launchBookArrow(game,unit,target,launchMissile)
     professionAction(game,unit,target,false,flight)
+    if(game.tacticsReport.signature || unit.echoUntil!=null || unit.mirrorUntil!=null)onSignatureAttack(game,unit,target,primaryDamage,flight,{damageUnit,healUnit,launchMissile})
     game.waveReport[unit.type].damage += game.stats.damage - damageBefore
     detonateEscort(game,unit,target,flight,damageUnit)
     ambushOnAttack(game,unit,flight,damageUnit)
     if (unit.fusion || unit.fusionSkills?.length) activateFusions(game, unit, onAction)
     followMirror(game,unit,target)
+    rushStrike(game, unit, target, flight, damageUnit, distance)
   }
 }
 
@@ -349,7 +358,10 @@ export function unitStep(game, unit, dt, onAction) {
     const ease = t*t*(3-2*t)
     unit.x = grip.fromX + (grip.toX-grip.fromX)*ease
     unit.y = grip.fromY + (grip.toY-grip.fromY)*ease
-    if (t >= 1) delete unit.lure
+    if (t >= 1) {
+      delete unit.lure
+      onLureArrival(game,unit)
+    }
     return
   }
   if (unit.type === 'bellkeeper') {
@@ -453,7 +465,7 @@ export function unitStep(game, unit, dt, onAction) {
       const flight = launchMissile(game, unit, hurt, 'heal', '#ef778b')
       unit.attacks++
       const emergency = activeProfessionJobs(unit).includes('medic') && hurt.hp < hurt.maxHp*.5 ? 2 : 1
-      game.waveReport.healer.healed += healUnit(game, hurt, unit.heal * emergency * (game.formation === 'spread' ? .8 : 1), flight, unit)
+      game.waveReport.healer.healed += healUnit(game, hurt, regularHealing(game, unit.heal * emergency), flight, unit)
       applyTalents(game,unit,hurt,'heal',{damageUnit,healUnit})
       professionAction(game,unit,hurt,true,flight)
       if (unit.fusion || unit.fusionSkills?.length) activateFusions(game, unit, onAction)

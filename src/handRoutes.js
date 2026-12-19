@@ -4,7 +4,7 @@ import {FIELD_LIMIT,ESCORT} from './campaignRules.js'
 import {canSelectHand,owns} from './gameState.js'
 import {playedFace,selectedCards} from './deck.js'
 import {previewHand,setOrderTarget} from './handPlan.js'
-import {mergeKind,materialShare,professionTransfer,FUSION_COST,percentage} from './forge.js'
+import {mergeKind,materialShare,professionTransfer,nextPartnerCost,fusionTierLabel,percentage} from './forge.js'
 import {ORDER_BOOK,scoringHand,rankOf} from './orders.js'
 import {fieldCaptain} from './captainOrders.js'
 import {guardLine} from './tactics.js'
@@ -33,7 +33,8 @@ export function growthOption(game,plan,includePartner=true){
   if(!cards)return null
   const view={allies:game.allies,mode:game.mode,difficulty:game.difficulty,wave:game.wave,pendingRecruit:{unit:donor,cards,preview:plan}}
   for(const kind of ['ascend','promote','profession']){
-    if(kind==='profession' && (!includePartner || game.gold<FUSION_COST))break
+    const price=kind==='profession'?nextPartnerCost(game):0
+    if(kind==='profession' && (!includePartner || game.gold<price))break
     const options=choices.filter(row=>row.kind===kind && (kind!=='profession' ||
       professionTransfer(row.unit,donor).tier==='firstPartner'))
       .map(({unit})=>({unit,share:materialShare(view,unit,donor,kind)}))
@@ -46,7 +47,7 @@ export function growthOption(game,plan,includePartner=true){
       kind==='promote'?unit.level+' → '+(unit.level+1)+' 星':
       '首副职 · '+JOBS[professionTransfer(unit,donor).learned[0]].name
     return {kind,unitId:unit.id,name,result,share,locked:!!unit.locked,
-      price:kind==='profession'?FUSION_COST:0,material:'材料属性 '+percentage(share)}
+      price,material:'材料属性 '+percentage(share)}
   }
   return null
 }
@@ -171,7 +172,7 @@ export function handRoutes(game){
       if(rows.some(row=>sameCards(row.ids,h.ids)))continue
       const g=growthOption(game,h.plan,partner)
       if(!g || !g.share)continue
-      add('grow',g.price?'首副职搭配':g.kind==='ascend'?'同品进阶':'免费升星',
+      add('grow',g.price?fusionTierLabel(game,g.price) || '首副职搭配':g.kind==='ascend'?'同品进阶':'免费升星',
         h,h.plan.target,g.name+' · '+g.result+(g.price?' · '+g.price+' 金':''))
       break
     }

@@ -1,12 +1,13 @@
 // Real desktop controls, starting at reproducible campaign checkpoints.
 import assert from 'node:assert/strict'
-import {mkdir,writeFile} from 'node:fs/promises'
+import {mkdir,readFile,writeFile} from 'node:fs/promises'
 import * as E from '../src/engine.js'
 import {tacticsCheckpoint} from './measure-tactics.mjs'
 import {withBrowser} from './ui-browser.mjs'
 
 const url=process.env.LEGION_TEST_URL || 'http://127.0.0.1:5313'
-const terminal=tacticsCheckpoint(2,'standard','rotate',12,0)
+// Earned 1.15 A pair. Reproduction command in companyTactics.test.js.
+const terminal=JSON.parse(await readFile(new URL('./fixtures/mvp115-rotate-2-w12.json',import.meta.url)))
 const hunters=tacticsCheckpoint(2,'standard','focus',9)
 
 async function review(width,height) {
