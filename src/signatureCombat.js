@@ -40,7 +40,7 @@ export function onSignatureAttack(game,unit,target,primaryDamage,flight,{damageU
   const row=signatureMember(game,unit)
   if(!row)return
   const s=SIGNATURES[game.doctrine]
-  if(game.doctrine==='escape' && sig.targetId===unit.id && !row.drained){
+  if(game.doctrine==='escape' && game.tacticsReport.lifeline?.saved && sig.targetId===unit.id && !row.drained){
     row.drained=true
     row.healed=healUnit(game,unit,primaryDamage*s.drain,flight,unit)
     game.waveReport[unit.type].healed+=row.healed
@@ -65,11 +65,15 @@ export function onSignatureAttack(game,unit,target,primaryDamage,flight,{damageU
   if(foes.length)effect(game,'burst',foes[0].x,foes[0].y,s.name.slice(0,2),'#f1cc87')
 }
 
-function protect(game,unit,row){
-  row.shield=Math.max(1,Math.round(unit.maxHp*SIGNATURES[game.doctrine].shield))
-  unit.shield+=row.shield
+function protect(game,unit,row,fraction=SIGNATURES[game.doctrine].shield){
+  // The second pull can grant only the unpaid share, even if the first
+  // shield was exhausted or other sources contributed more shields.
+  const extra=Math.max(1,Math.round(unit.maxHp*fraction))-row.shield
+  if(extra<=0)return
+  row.shield+=extra
+  unit.shield+=extra
   row.used=true
-  effect(game,'burst',unit.x,unit.y,'护盾 +'+row.shield,'#91dbbe')
+  effect(game,'burst',unit.x,unit.y,'护盾 +'+extra,'#91dbbe')
 }
 
 export function onLureArrival(game,enemy){
@@ -88,11 +92,18 @@ export function onLuredAttack(game,enemy,target,damageUnit){
   effect(game,'burst',target.x,target.y,'镇魂','#f1cc87')
 }
 
-export function onRopeSave(game,survivor){
-  if(game.doctrine!=='escape' || survivor.echoUntil!=null)return
+export function onRopeInjury(game,unit){
+  if(game.doctrine!=='escape' || game.phase!=='battle' || unit.side!=='ally' ||
+      unit.echoUntil!=null || unit.dead || unit.hp<=0 || !game.allies.includes(unit))return
+  const saved=game.tacticsReport.lifeline?.saved
+  const previous=game.tacticsReport.signature
+  if(previous && (!saved || previous.targetId!==unit.id))return
   const guards=signatureTroops(game)
-  const guard=guards.find(u=>u.id===survivor.id) || guards[0]
+  const guard=previous ? guards.find(u=>u.id===previous.members[0].id)
+    : guards.find(u=>u.id===unit.id) || guards[0]
   if(!guard)return
-  const rows=readySignature(game,[guard],{targetId:survivor.id})
-  if(rows)protect(game,survivor,rows[0])
+  const row=previous?.members[0] || readySignature(game,[guard],{targetId:unit.id})[0]
+  const s=SIGNATURES.escape
+  protect(game,unit,row,saved?s.shield:s.firstShield)
+  if(!saved)row.firstShield=row.shield
 }

@@ -146,3 +146,103 @@ test('按阵容给牌谱三条选择实际受令游侠，鬼手改点后仍需�
   const [member]=ghost.tacticsReport.signature.members
   assert.equal(member.id,ghost.allies[0].id)
 })
+
+test('预留招牌牌型时明示随打张数，实际保留原计分牌，仍需玩家确认下一手',()=>{
+  for(const [doctrine,seed,pattern,job] of [
+    ['arcane',5,'flush','fire'],['sleeve',3,'straight','cavalry'],['voice',4,'three','archer'],
+    ['scarlet',3,'fullHouse','shield'],['escape',3,'fullHouse','shield'],
+  ]){
+    const g=E.createGame({seed,difficulty:'veteran',doctrine})
+    const first=formationHint(g), original=E.snapshotGame(g)
+    const plan=E.previewHand(g,first.ids)
+    const scoreOnly=E.previewHand(g,plan.scoringIds)
+    assert.equal(plan.key,scoreOnly.key)
+    assert.deepEqual(plan.score,scoreOnly.score)
+    assert.equal(plan.cost,scoreOnly.cost)
+    assert(first.ids.length>plan.scoringIds.length && first.ids.length<=5)
+    assert(first.why.includes('随打 '+(first.ids.length-plan.scoringIds.length)+' 张'))
+    assert.deepEqual(original,E.snapshotGame(g))
+    assert(pickFormationHint(g,first))
+    assert.equal(g.stats.deploys,0)
+    assert.equal(g.rng,original.rng)
+    assert(E.deploy(g))
+    const second=formationHint(g)
+    assert.equal(second.key,pattern)
+    assert.equal(g.stats.deploys,1)
+    assert.deepEqual(formationHint(E.restoreGame(E.snapshotGame(g))),second)
+    assert(pickFormationHint(g,second))
+    assert(E.deploy(g))
+    assert.equal(g.allies[1].jobId,job)
+  }
+})
+
+test('最后一手、军令不足、仅余一席或已有目标主职均不追牌，改印和藏牌不会被当作随手牌',()=>{
+  const g=open(5)
+  const first=formationHint(g)
+  assert.deepEqual(first.faces,['♠Q','♦2','♠6','♥9'])
+  for(const change of [{handsLeft:1},{energy:6}]){
+    const view={...g,...change}
+    const offer=formationHint(view)
+    assert.doesNotMatch(offer.why,/随打|留四张/)
+    assert(!pickFormationHint(view,first))
+  }
+  const lastSeat=open(5)
+  while(lastSeat.allies.length<E.FIELD_LIMIT-1)addFront(lastSeat,'straight')
+  const staffed=open(5)
+  E.addUnit(staffed,'mage','ally',1,{identity:{suit:'♦',rank:'4',pattern:'flush'}})
+  for(const army of [lastSeat,staffed])assert.doesNotMatch(formationHint(army).why,/随打|留四张/)
+  const printed=g.hand.find(c=>c.id===first.ids[1])
+  printed.baseFace='♦A'
+  assert(!formationHint(g).ids.includes(printed.id))
+  const sleeve=E.createGame({seed:3,doctrine:'sleeve'})
+  const id=formationHint(sleeve).ids.at(-1)
+  sleeve.returnedCardId=id
+  const plan=E.previewHand(sleeve,formationHint(sleeve).ids)
+  assert(!formationHint(sleeve).ids.includes(id) || plan.scoringIds.includes(id))
+})
+
+test('按阵容保留轻装进发的军令返还，不会为等同花隐性取消退款',()=>{
+  const g=open(19)
+  const original=formationHint(g)
+  assert.match(original.why,/随打 3 张/)
+  g.buildPassives.ids.push('light-march')
+  const play=formationHint(g)
+  const plan=E.previewHand(g,play.ids)
+  assert.deepEqual(plan.scoringIds,E.previewHand(g,original.ids).scoringIds)
+  assert(plan.scoringIds.length<=2)
+  assert.equal(plan.buildPlan.light,1)
+  assert.equal(play.ids.length,plan.scoringIds.length)
+})
+
+test('活扣仅在盾卫能兼修牧师且能支付时提示圣骑士，未满与满编融合均可实际执行',()=>{
+  const g=E.createGame({seed:10,doctrine:'escape',difficulty:'veteran'})
+  const house=formationHint(g)
+  assert.equal(house.key,'fullHouse')
+  assert(pickFormationHint(g,house))
+  assert(E.deploy(g))
+  const guard=g.allies[0]
+  const pair=formationHint(g)
+  assert.equal(pair.key,'pair')
+  assert.equal(pair.why,'5 金可融圣骑士')
+  for(const changed of [{locked:true},{fusionJobs:['shield','blade']},{fusionJobs:['shield','priest']}]){
+    const army={...g,allies:[{...guard,...changed}]}
+    assert.doesNotMatch(formationHint(army).why,/金可融圣骑士/)
+    assert(!pickFormationHint(army,pair))
+  }
+  assert.doesNotMatch(formationHint({...g,gold:4}).why,/金可融圣骑士/)
+  const full=structuredClone(g)
+  while(full.allies.length<E.FIELD_LIMIT)addFront(full)
+  const overflow=formationHint(full)
+  assert.equal(overflow.why,pair.why)
+  const gold=full.gold
+  assert(pickFormationHint(full,overflow))
+  assert(E.deploy(full))
+  assert.equal(full.gold,gold)
+  assert(E.resolveRecruit(full,full.pendingRecruit.unit.id,'quick-fusion',guard.id))
+  assert.equal(full.gold,gold-5)
+  assert(pickFormationHint(g,pair))
+  assert(E.deploy(g))
+  assert(E.forgeUnit(g,guard.id,g.allies[1].id,'profession'))
+  assert.deepEqual(guard.fusionJobs,['shield','priest'])
+  assert.deepEqual(full.allies[0].fusionJobs,guard.fusionJobs)
+})

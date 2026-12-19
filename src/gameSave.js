@@ -392,12 +392,13 @@ function validResources(data) {
   if (!validWings(data) || (wings && (data.phase==='ready' || !wingThreat(data.wave,data.schedule,data.difficulty) ||
     data.enemies.some(u=>wings.includes(u.id) && u.type!=='bat')))) return false
   const signature=data.tacticsReport?.signature
-  if (!validSignature(signature,data.combatLedger,data.phase))return false
+  if (!validSignature(signature,data.combatLedger,data.phase,rope))return false
   if(signature){
-    if(data.combatLedger.doctrine!==data.doctrine)return false
+    if(data.combatLedger.doctrine!==data.doctrine || signature.members.length>Math.max(FIELD_LIMIT,data.legacyFieldSize||0))return false
     if(data.doctrine!=='sleeve' && !data.trickUsed)return false
     if(data.doctrine==='scarlet' && signature.targetId!==lure?.unitId)return false
-    if(data.doctrine==='escape' && (!rope?.saved || signature.targetId!==rope.unitId))return false
+    if(data.doctrine==='escape' && data.phase==='battle' && !rope?.saved &&
+      !data.allies.some(u=>u.id===signature.targetId && u.lifeline))return false
   }
   if (!validFinale(data.tacticsReport?.finale,data.combatLedger,data.phase))return false
   if (!validCaptainReport(data.tacticsReport) || !validGuardLine(data.tacticsReport,data.formation) ||

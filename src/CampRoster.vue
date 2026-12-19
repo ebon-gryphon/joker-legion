@@ -8,6 +8,7 @@ import ActionPreview from './ActionPreview.vue'
 import PixelSprite from './PixelSprite.vue'
 import { fusionCost, fusionTierLabel, mergePreview, mergeWarning, transferLabel } from './forge.js'
 import { FUSION_PROFESSIONS, professionId, professionName, activeProfessionJobs, partnerJob, fusionProfessionNames } from './professionFusion.js'
+import {signatureOf} from './signature.js'
 import { activeLessons, LESSONS } from './training.js'
 import { JOBS } from './jobs.js'
 import { gradeOf, QUALITIES } from './quality.js'
@@ -68,6 +69,7 @@ const inspected = computed(() => props.game.allies.find(unit => unit.id === chos
 const selectedProfession = computed(()=>FUSION_PROFESSIONS.find(job=>job.id===role.value) || FUSION_PROFESSIONS[0])
 const outputName = computed(() => leader.value ? displayName(leader.value) : selectedProfession.value.name)
 const previewUnit = computed(()=>leader.value && result.value ? {...leader.value,...result.value} : leader.value)
+const signatureGain = computed(()=>result.value && !signatureOf(props.game,leader.value) && signatureOf(props.game,previewUnit.value))
 const sourceList = computed(() => [
   { label: '保留主将', unit: leader.value, type:selectedProfession.value.type, available:leaders.value.length },
   { label: '消耗材料', unit: donor.value, type:selectedProfession.value.type, available:donors.value.length },
@@ -200,7 +202,7 @@ function merge(leaderId,donorId,choice) {
           </button>
         </template>
         <span class="forge-sign" aria-hidden="true">→</span>
-        <div class="forge-outcome"><small>融合结果</small><PixelSprite v-bind="portrait(previewUnit,selectedProfession.type)"/><b>{{ outputName }}</b><em>{{ result ? '★'.repeat(result.level) : isFusion ? '保留主兵星级' : '升一星' }}</em></div>
+        <div class="forge-outcome"><small :data-signature-fusion="signatureGain?.name">{{ signatureGain?'组成'+signatureGain.name:'融合结果' }}</small><PixelSprite v-bind="portrait(previewUnit,selectedProfession.type)"/><b>{{ outputName }}</b><em>{{ result ? '★'.repeat(result.level) : isFusion ? '保留主兵星级' : '升一星' }}</em></div>
       </div>
       <div v-if="picker" class="forge-picker">
         <strong>{{ picker }} · 选择成员</strong>

@@ -1,0 +1,134 @@
+{
+  "73–84": {
+    "prior": {
+      "runs": 72,
+      "wins": 72,
+      "primary": 41,
+      "both": 60,
+      "compositions": 32,
+      "mostCommon": 10,
+      "activated": 22,
+      "effective": 22,
+      "byActor": {
+        "ghost": 8,
+        "mirror": 5,
+        "bell": 0,
+        "sleeve": 6,
+        "voice": 3,
+        "escape": 0
+      },
+      "deaths": 9,
+      "losses": 0,
+      "meanWinSeconds": 186.98
+    },
+    "current": {
+      "runs": 72,
+      "wins": 72,
+      "primary": 41,
+      "both": 59,
+      "compositions": 45,
+      "mostCommon": 6,
+      "activated": 38,
+      "effective": 38,
+      "byActor": {
+        "ghost": 10,
+        "mirror": 5,
+        "bell": 3,
+        "sleeve": 9,
+        "voice": 10,
+        "escape": 1
+      },
+      "deaths": 2,
+      "losses": 0,
+      "meanWinSeconds": 189.96
+    }
+  },
+  "109–120": {
+    "prior": {
+      "runs": 72,
+      "wins": 72,
+      "primary": 54,
+      "both": 59,
+      "compositions": 31,
+      "mostCommon": 7,
+      "activated": 24,
+      "effective": 24,
+      "byActor": {
+        "ghost": 9,
+        "mirror": 2,
+        "bell": 3,
+        "sleeve": 7,
+        "voice": 3,
+        "escape": 0
+      },
+      "deaths": 1,
+      "losses": 0,
+      "meanWinSeconds": 186.21
+    },
+    "current": {
+      "runs": 72,
+      "wins": 72,
+      "primary": 46,
+      "both": 53,
+      "compositions": 39,
+      "mostCommon": 6,
+      "activated": 33,
+      "effective": 33,
+      "byActor": {
+        "ghost": 9,
+        "mirror": 3,
+        "bell": 5,
+        "sleeve": 8,
+        "voice": 6,
+        "escape": 2
+      },
+      "deaths": 1,
+      "losses": 1,
+      "meanWinSeconds": 187.72
+    }
+  },
+  "combined": {
+    "prior": {
+      "runs": 144,
+      "wins": 144,
+      "primary": 95,
+      "both": 119,
+      "compositions": 51,
+      "mostCommon": 13,
+      "activated": 46,
+      "effective": 46,
+      "byActor": {
+        "ghost": 17,
+        "mirror": 7,
+        "bell": 3,
+        "sleeve": 13,
+        "voice": 6,
+        "escape": 0
+      },
+      "deaths": 10,
+      "losses": 0,
+      "meanWinSeconds": 186.6
+    },
+    "current": {
+      "runs": 144,
+      "wins": 144,
+      "primary": 87,
+      "both": 112,
+      "compositions": 69,
+      "mostCommon": 10,
+      "activated": 71,
+      "effective": 71,
+      "byActor": {
+        "ghost": 19,
+        "mirror": 8,
+        "bell": 8,
+        "sleeve": 17,
+        "voice": 16,
+        "escape": 3
+      },
+      "deaths": 3,
+      "losses": 1,
+      "meanWinSeconds": 188.84
+    }
+  }
+}

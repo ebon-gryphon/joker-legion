@@ -1,3 +1,4 @@
+import {OLD_FIELD_LIMIT} from './campaignRules.js'
 import {activeProfessionJobs,professionId} from './professionFusion.js'
 
 // Only the performer knows the trick. A partner, an inherited lesson or a
@@ -12,14 +13,14 @@ export const SIGNATURES = {
   sleeve: {name:'伏兵骑士',job:'cavalry',base:'重骑兵',pattern:'顺子',factor:.4,radius:115,
     cue:'上波藏牌参与计分',effect:'首次冲锋追击目标附近另一名敌人，造成 {power} 攻击伤害。'},
   voice: {name:'回声射手',job:'archer',base:'长弓手',pattern:'三条',factor:.55,
-    cue:'用木偶向游侠复令',effect:'本波首次普攻后目标仍存活时，向其追加一箭，造成 {power} 攻击伤害。'},
-  escape: {name:'不屈圣骑士',job:'shield',base:'盾卫＋牧师',pattern:'葫芦主职＋对子副职',shield:.16,drain:.45,
-    cue:'逃生绳成功抵挡致命伤',effect:'一名圣骑士为脱身者加其生命上限 {shield} 的护盾。若救下自己，下一次普攻按实伤的 {drain} 自疗。'},
+    cue:'用木偶向游侠复令',effect:'普攻后若目标仍存活，追加一箭，造成 {power} 攻击伤害。每人每波一次。'},
+  escape: {name:'不屈圣骑士',job:'shield',base:'盾卫＋牧师',pattern:'葫芦主职＋对子副职',firstShield:.08,shield:.16,drain:.45,
+    cue:'系绳后首次掉血或致命脱身',effect:'圣骑士按系绳者生命上限先给 {firstShield} 护盾，脱身时补足至累计 {shield}。本人脱身后下次普攻按实伤的 {drain} 自疗。'},
 }
 const percent=n=>Math.round(n*100)+'%'
 export function signatureText(s){
   return s.effect.replace('{power}',percent(s.factor)).replace('{targets}',s.targets)
-    .replace('{shield}',percent(s.shield)).replace('{drain}',percent(s.drain))
+    .replace('{firstShield}',percent(s.firstShield)).replace('{shield}',percent(s.shield)).replace('{drain}',percent(s.drain))
 }
 export function signatureOf(game,unit){
   const s=SIGNATURES[game?.doctrine]
@@ -57,11 +58,11 @@ export function signatureMember(game,unit){
 }
 
 const amount=v=>Number.isFinite(v) && v>=0 && v<=1e12
-export function validSignature(sig,ledger,phase){
+export function validSignature(sig,ledger,phase,rope=ledger?.tacticsReport?.lifeline){
   if(sig===undefined)return true
   const doctrine=ledger?.doctrine
   if(!Object.hasOwn(SIGNATURES,doctrine) || !Array.isArray(sig?.members) || !sig.members.length ||
-    sig.members.length>5 || new Set(sig.members.map(r=>r.id)).size!==sig.members.length)return false
+    sig.members.length>OLD_FIELD_LIMIT || new Set(sig.members.map(r=>r?.id)).size!==sig.members.length)return false
   if(['iron','voice','sleeve'].includes(doctrine)){
     const order=ledger.orders.find(o=>o.id===sig.orderId)
     if(!order || (doctrine==='iron' && order.target!=='knight') || (doctrine==='voice' && order.secondary!=='ranger'))return false
@@ -71,6 +72,7 @@ export function validSignature(sig,ledger,phase){
     if(doctrine==='escape' && !ledger.units.some(u=>u.unitId===sig.targetId && u.participated && !u.echo))return false
   }
   return sig.members.every(r=>{
+    if(!r)return false
     const actor=ledger.units.find(u=>u.unitId===r.id)
     if(!actor || (doctrine!=='escape' && actor.jobId!==SIGNATURES[doctrine].job) || (actor.echo && doctrine!=='arcane') || typeof r.used!=='boolean' ||
       ![r.damage,r.absorbed,r.shield,r.healed].every(amount))return false
@@ -80,17 +82,27 @@ export function validSignature(sig,ledger,phase){
     }else if(r.shield || r.countered!==undefined || r.drained!==undefined)return false
     if(r.countered!==undefined && (r.countered!==true || doctrine!=='scarlet'))return false
     if(r.drained!==undefined && (r.drained!==true || doctrine!=='escape' || r.id!==sig.targetId))return false
+    if(r.firstShield!==undefined && (doctrine!=='escape' || !Number.isSafeInteger(r.firstShield) ||
+      r.firstShield<=0 || r.firstShield>r.shield))return false
+    if(doctrine==='escape'){
+      if(rope && rope.unitId!==sig.targetId)return false
+      if(!Number.isSafeInteger(r.shield) || (!rope?.saved && (r.drained || r.firstShield!==r.shield)))return false
+    }
     if(r.healed && !r.drained)return false
     if((!r.used || doctrine==='escape' || doctrine==='scarlet' && !r.countered) && (r.damage || r.absorbed))return false
     return true
   })
 }
 
-export function signatureHint(game,plan,secondary){
+export function signatureHint(game,plan){
   const s=SIGNATURES[game.doctrine]
   if(!s || !plan?.canDeploy || game.tacticsReport.signature)return ''
   const count=signatureTroops(game).length+plan.recruits.filter(u=>signatureOf(game,u)).length
-  if(signatureOrder(game,plan,secondary)){
+  if(game.doctrine==='voice' && count && !game.trickUsed && plan.target==='ranger'){
+    const another=[...game.allies,...plan.recruits].some(u=>u.type!=='ranger')
+    return s.name+(another?' · 主令改派其他战团，副令给游侠':' · 先招另一战团，再向游侠复令')
+  }
+  if(signatureOrder(game,plan,plan.secondary)){
     if(plan.overflow)return s.name+' · 安置后按在场'+s.base+'结算'
     return s.name+(count?' · 将为 '+count+' 人蓄势':' · 缺少'+s.base+'主职')
   }
@@ -109,6 +121,10 @@ export function signatureStatus(game){
   if(!sig || game.phase==='shop')return ''
   const name=SIGNATURES[game.doctrine].name
   const used=sig.members.filter(m=>m.used).length
+  if(game.doctrine==='escape' && used){
+    const row=sig.members[0]
+    return name+' · '+(row.drained?'自疗 '+rounded(row.healed):'发盾 '+row.shield)
+  }
   if(used)return name+' · 已发动'+(sig.members.length>1?' '+used+'/'+sig.members.length:'')
   return name+(game.allies.some(u=>u.hp>0 && signatureMember(game,u))?' · 已蓄势':' · 已离阵')
 }
@@ -117,7 +133,10 @@ const rounded=n=>Number(n.toFixed(2))
 export function signatureResult(doctrine,row){
   if(!row.used)return '本波未发动'
   const result=[]
-  if(row.shield)result.push('发盾 '+rounded(row.shield))
+  if(row.firstShield){
+    result.push('首次受伤发盾 '+row.firstShield)
+    if(row.shield>row.firstShield)result.push('脱身补盾 '+(row.shield-row.firstShield))
+  }else if(row.shield)result.push((doctrine==='escape'?'脱身发盾 ':'发盾 ')+rounded(row.shield))
   if(doctrine==='scarlet')result.push(row.countered?'反击':'未反击')
   if(doctrine!=='escape' && (doctrine!=='scarlet' || row.countered)){
     result.push('实伤 '+rounded(row.damage),'破盾 '+rounded(row.absorbed))

@@ -7,6 +7,7 @@ import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import * as E from '../src/engine.js'
 import {PERFORMERS} from '../src/performers.js'
+import {SIGNATURES} from '../src/signature.js'
 import {MAX_ORDER_LEVEL,TRAINING_COST,rankOf} from '../src/orders.js'
 import {activeProfessionJobs as jobs,professionId as job} from '../src/professionFusion.js'
 import {availableHands} from '../src/handRoutes.js'
@@ -107,7 +108,8 @@ function settle(g,p,w){
   }
   // In sustain, reserve the shield's partner slot for a priest while waiting.
   const allow=route!==routes.sustain || !core || jobs(core).length>1
-  place(g,p,{},allow)
+  if(unit && p.placeElite)p.placeElite(g,p)
+  else place(g,p,{},allow)
   assert(!g.pendingRecruit)
 }
 
@@ -200,12 +202,15 @@ function shop(g,p,w){
   settle(g,p,w)
 }
 
-export function campaign(id,seed,name,{onTick}={}){
+export function campaign(id,seed,name,{onTick,placeElite}={}){
   const route=routes[name],{doctrine}=PERFORMERS.find(a=>a.id===id)
   const g=E.createGame({seed,difficulty:'veteran',doctrine})
   const p={id,route,n:0,seen:{},arm:route===routes.elite?'save':'partner'}
   if(name==='formation')p.hint=formationHint
-  if(route===routes.elite)p.trainingTarget=(game,normal)=>warrior(game)?.id || normal
+  if(route===routes.elite){
+    p.trainingTarget=(game,normal)=>warrior(game)?.id || normal
+    p.placeElite=placeElite
+  }
   const waves=[]
   while(g.phase==='ready'){
     const w={wave:g.wave,hands:[]}
@@ -234,7 +239,7 @@ export function campaign(id,seed,name,{onTick}={}){
 }
 
 export function summary(rows,first,count){
-  const lines=['# 1.17 · 六名小丑与五种军团打法','',
+  const lines=['# 1.18 · 六名小丑与五种军团打法','',
     '险境，种子 '+first+'–'+(first+count-1)+'，六个小丑，逐一重放七种策略，共 '+rows.length+' 局。表中的局数含同一种子换角色的情况，不能当作独立玩家胜率。','',
     '## 同开局对照','',
     '| 策略 | 通关 / 局数 | 终战带核心 | 终战牧枪双主职 | 终战牧枪含副职 | 有招牌发动 | 累计阵亡 | 累计失血 | 共同胜局均时（秒） |',
@@ -272,12 +277,14 @@ export function summary(rows,first,count){
       total(actor,r=>r.used),total(actor,r=>r.effective),
       ...['damage','absorbed','shield','healed'].map(k=>total(events,e=>e[k]).toFixed(2))].join(' | ')+' |')
   }
-  lines.push('', '发动以逐波战报 signature.members 的 used 为准。只有非零实伤、破盾、赋盾或治疗才计入有记录人次，赋盾不代表实际挡伤。是否触发受阵容与敌情影响，尤其活扣要先遭遇致命伤。自然分组不能证明胜负由招牌造成。')
+  const {firstShield,shield}=SIGNATURES.escape
+  lines.push('', '发动以逐波战报 signature.members 的 used 为准。只有非零实伤、破盾、赋盾或治疗才计入有记录人次，赋盾不代表实际挡伤。',
+    `活扣有圣骑士在场时，系绳者首次实际掉血先获得生命上限 ${firstShield*100}% 的护盾，致命脱身补足至累计 ${shield*100}%。若第一击就脱身，直接发放 ${shield*100}%。同次系绳的两段护盾只记一次发动。自然分组不能证明胜负由招牌造成。`)
   return lines.join('\n')+'\n'
 }
 
 if(process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url){
-  const [first='73',count='12',out='output/mvp117-routes']=process.argv.slice(2)
+  const [first='73',count='12',out='output/mvp118-routes']=process.argv.slice(2)
   assert([first,count].every(n=>Number.isSafeInteger(+n)&&+n>0))
   const rows=[]
   mkdirSync(out,{recursive:true})

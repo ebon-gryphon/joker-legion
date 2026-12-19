@@ -3,7 +3,7 @@ import {computed,ref} from 'vue'
 import {REGIMENTS} from './orders.js'
 import {placementImpact,captainCue} from './tacticalBrief.js'
 import {quickFusionOffer,replacementOrder} from './recruitOrder.js'
-import {growthCompare,fusionBudget} from './growthCompare.js'
+import {growthCompare,fusionBudget,placementIdea} from './growthCompare.js'
 import {branchFor} from './orderBranches.js'
 import {materialMatch} from './musterLead.js'
 import {fusionCost,fusionTierLabel,materialShare,mergeKind,percentage,transferLabel} from './forge.js'
@@ -29,6 +29,7 @@ const lastOffer=computed(()=>quickFusionOffer(p.game,lastId))
 const resumed=lastId && !lastOffer.value.reason
 const action=ref('fusion'),targetId=ref(resumed?lastId:''),editing=ref(false)
 const manual=ref(false)
+const idea=computed(()=>p.tactical && !editing.value ? placementIdea(p.game) : null)
 const choosing=computed(()=>!targetId.value || (targetId.value===lastId && lastOffer.value.reason && !manual.value))
 const quick=computed(()=>quickFusionOffer(p.game,targetId.value))
 const hint=computed(()=>{
@@ -103,6 +104,12 @@ const captainPreview=computed(()=>{
   }
   return captainCue(p.game,preview,{target:orderTarget.value,secondary,xp:projected,decided:!!target.value || action.value==='reserve'})
 })
+function inspectIdea(){
+  const choice=idea.value
+  if(!choice || recruitId!==p.game.pendingRecruit?.unit.id)return
+  action.value=choice.action
+  selectTarget(choice.unit.id)
+}
 function selectMode(id) { action.value=id; selectTarget('') }
 function selectTarget(id) { targetId.value=id; editing.value=false;manual.value=true;toRecruit.value=false }
 function quickFuse(){
@@ -165,6 +172,7 @@ function place() {
 
     <template v-if="action==='fusion' && target && !choosing">
       <div class="placement-heading"><strong>{{ manual?'本次主兵':'上次融合主兵' }} · {{ displayName(target) }}</strong>
+        <small v-if="idea?.action==='fusion' && targetId===idea.unit.id" data-idea-preview>{{ idea.reason }}</small>
         <small v-if="!editing && !promote && promotions.length" data-promotion-hint>{{ displayName(promotions[0]) }}{{ promotions.length>1?'等 '+promotions.length+' 人':'' }}可免费升星</small>
         <button class="key-link" data-change-leader @click="selectMode('fusion')">更换主兵</button></div>
       <p v-if="compare || match || promote" class="lead-transfer" :data-fit="match?.matched" role="status">
@@ -214,6 +222,13 @@ function place() {
       <button v-for="[id,label] in modes" :key="id" class="key-tab" :data-placement="id" :aria-pressed="id===action"
         :disabled="id==='reserve' && recruit.grade!==4" @click="selectMode(id)">{{ label }}</button>
     </nav>
+    <button v-if="idea && (action!==idea.action || targetId!==idea.unit.id || choosing)"
+      type="button" class="key-ink placement-idea" data-placement-idea :data-idea-target="idea.unit.id" @click="inspectIdea">
+      <b>{{ idea.reason }}</b>
+      <span>试算{{ idea.action==='training'?'集训':'融合' }} · {{ displayName(idea.unit) }} #{{ idea.unit.id.split('-').pop() }}</span>
+      <span v-if="idea.gain">经验 +{{ idea.gain.xp }} · 生命 +{{ idea.gain.hp }} · 攻击 +{{ idea.gain.atk }}</span>
+      <span v-else>保留主兵 · {{ idea.cost }} 金</span>
+    </button>
     <small v-if="merge?.kind==='profession' && !match && !compare" data-transfer>{{ transferLabel(game,target,recruit) }}</small>
     <small v-if="target && (action==='fusion' && !compare && !match && !promote && !editing || action==='training')" data-training-benefit>免费集训 · {{ trainingLabel }}，不继承特技。</small>
     <small v-if="recruit.grade!==4">候补席接收传说新兵。</small>
@@ -221,7 +236,14 @@ function place() {
   </section>
 </template>
 <style scoped>
+@media(min-width:1280px) and (max-width:1599px) and (orientation:landscape){
+  .placement-options:has(.placement-idea){grid-template-columns:minmax(0,1fr) 16rem;gap:8px 16px}
+  .placement-options:has(.placement-idea)>:not(.placement-idea){grid-column:1}
+  .placement-options .placement-idea{grid-column:2;grid-row:1 / span 3;align-content:center}
+}
 @media(min-width:1024px) and (orientation:landscape){
+  .placement-options .placement-idea{display:grid;gap:3px;white-space:normal;text-align:left;justify-items:start;padding:8px 12px;font:14px/1.45 var(--ui-body);font-variant-numeric:tabular-nums}
+  .placement-heading [data-idea-preview],.placement-idea b{color:var(--corps-gain)}
   .lead-transfer{display:flex;align-items:baseline;gap:4px 14px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
   .lead-transfer span{color:var(--corps-paper)}
   .lead-transfer [data-merge-xp],.placement-heading [data-promotion-hint],.muster-target [data-promotion]{color:var(--corps-gain);font-weight:700}

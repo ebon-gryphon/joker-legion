@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, shallowRef } from 'vue'
+import { VETERAN_MARKS } from './training.js'
 import { finaleChoices, rushRule } from './finale.js'
 import { FUSION_PRICES, nextPartnerCost } from './forge.js'
 import { armyIdentity } from './armyIdentity.js'
@@ -85,6 +86,7 @@ function confirm() {
       </p>
       <p v-else-if="current.id==='rush'"><b>快攻</b> · {{ rushRule }}</p>
       <p v-else><b>重奏</b> · 追加战令施予在阵 {{ army.standing }} 人，{{ current.summary }}</p>
+      <span v-if="target?.member?.xp>=VETERAN_MARKS.at(-1)" data-elite-mature>历练已到最高等级，属性成长放缓。下次集训可改练队友。</span>
       <span v-if="current">战术 {{ current.price }} 金<template v-if="current.flagCost"> ＋ 假旗押金 {{ current.flagCost }} 金</template> · 出战后余 {{ game.gold-current.feeTotal }} 金</span>
     </div>
     <footer>

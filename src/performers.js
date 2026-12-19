@@ -12,7 +12,7 @@ export const PERFORMERS = [
   { id:'mirror', avatarFrame:1, lead:'把关键新兵留给第三幕，接战再复制主力。', timing:'交战中', doctrine:'arcane', name:'双面', role:'幻术师', skill:'镜中替身', art:'joker-mirror', keyArt:'joker-mirror-double', color:'#c9adef',
     storyTitle:'第三幕的工钱',
     story:'演到第三幕，搭档提着箱子走了。双面拖了面穿衣镜上台，在镜前坐下，一个人念两份台词。他说一句，镜中人跟一句。等他说到“你怎么还不走”，倒影忽然站起来，朝他后脑勺扮了个鬼脸。台下笑得厉害，双面坐在椅子上，一动也没敢动。那晚的工钱他只拿走一半，另一半搁在镜框上。天亮去看，铜子一枚挨一枚，全都立了起来。',
-    opening:'把关键新兵留给第三幕。先给主力加攻疗，等接战再复制攻击手，有伤员时也可复制牧师。满编镜附只跟随基础攻击或治疗。',
+    opening:'把关键新兵留给第三幕。先给主力加攻疗，等接战再复制攻击手，有伤员时也可复制牧师。满编时镜附跟随普攻或治疗，焰术师还可引爆一次镜焰。',
     rule:`战斗中选一名友军。有空位时召唤分身，满编时镜像附身，跟随其基础攻击或治疗，持续 ${MIRROR_SECONDS} 秒。`, cue:'点一名友军投下分身', partner:'第三幕' },
   { id:'bell', avatarFrame:2, lead:'让红心计分存治疗，交战时引回漏敌。', timing:'交战中', doctrine:'scarlet', name:'铃铛', role:'设局者', skill:'响铃诱牌', art:'joker-bell', keyArt:'joker-bell-lure', color:'#ecd285',
     storyTitle:'活捉赏银十枚',
@@ -32,7 +32,7 @@ export const PERFORMERS = [
   { id:'escape', avatarFrame:5, lead:'让牧师照应系绳的前排，靠有效治疗反击。', timing:'交战中', doctrine:'escape', name:'活扣', role:'逃脱师', skill:'逃生绳', art:'joker-escape', keyArt:'joker-escape-rope', color:'#aaca9a',
     storyTitle:'绞盘边的好座',
     story:'那回沉箱逃生，活扣在水里解开了三把锁，偏偏木盖泡胀了，怎么推也推不动。岸上的人还在数数。一个洗衣妇瞧见箱缝里冒出来的白手指，丢下床单去摇绞盘。箱子拖上岸时，活扣的嘴唇已经比脸上的蓝油彩还深。再演这出，她把最贵的一排座位搬到了绞盘跟前，拿只刻着荆棘花的杯子给洗衣妇收赏钱。有人嫌这个角度看不清箱子。她探出半个脑袋招呼他，“这回你瞧她的手。上回最值票钱的就是那一下。”',
-    opening:'让牧师跟在铁卫后面。圣杯反击离受疗者最近的敌人，侧翼要另派人守。开战后给最需要撑住的前排系绳。',
+    opening:'葫芦招盾卫，对子招牧师。工坊保留盾卫，让牧师担任首个副职。开战后把绳系给最易受伤的前排。',
     rule:`战斗中给一名友军系绳。首次受伤存活且低于 ${LIFELINE.threshold*100}% 生命时短撤，获得生命上限 ${LIFELINE.shield*100}% 的护盾。另可抵挡一次致命伤，保留 1 点生命并拉回后排。`, cue:'点一名友军系上逃生绳', partner:'荆棘圣杯' },
 ]
 export const performerOf = doctrine => PERFORMERS.find(actor => actor.doctrine === doctrine) || PERFORMERS[0]

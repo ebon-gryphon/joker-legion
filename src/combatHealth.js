@@ -1,5 +1,5 @@
 import {snipeOrder} from './orderBranchCombat.js'
-import {onRopeSave} from './signatureCombat.js'
+import {onRopeInjury} from './signatureCombat.js'
 import {braceLifeline} from './lifeline.js'
 import {displayName} from './soldierIdentity.js'
 import {rescueOnInjury} from './bookRescue.js'
@@ -117,6 +117,7 @@ export function damageUnit(game, unit, amount, delay = 0, source = null) {
     // later hits, never the hit which triggered it.
     if (unit.lifeline) {
       const fromX=unit.x
+      onRopeInjury(game,unit)
       const shield=braceLifeline(game,unit)
       if (shield) {
         effect(game,'lifeline',fromX,unit.y,'收绳','#c9dea0',{toX:unit.x,life:.45,maxLife:.45})
@@ -140,7 +141,7 @@ export function damageUnit(game, unit, amount, delay = 0, source = null) {
     const rear = game.allies.reduce((x, ally) => ally.hp > 0 ? Math.min(x,ally.x) : x, fromX)
     unit.x = clamp(Math.min(fromX-100,rear-28),60,950)
     unit.hp = 1
-    onRopeSave(game,unit)
+    onRopeInjury(game,unit)
     unit.motion = unit.aim = null
     unit.cooldown = Math.max(.45,unit.cooldown)
     effect(game,'lifeline',fromX,unit.y,'脱身','#c9dea0',{ toX:unit.x, life:.62, maxLife:.62 })

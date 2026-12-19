@@ -585,7 +585,10 @@ const voiceArmed=computed(()=>trickArmed.value && hero.value.id==='voice')
 const preview = computed(() => previewHand(game.value, game.value.selected,{
   secondary:voiceArmed.value ? palmId.value : null,
 }))
-const signatureLine=computed(()=>signatureHint(game.value,preview.value,voiceArmed.value?palmId.value:null))
+watch(()=>voiceArmed.value ? secondaryTypes.value : null,types=>{
+  if(types && palmId.value && !types.includes(palmId.value))palmId.value=null
+})
+const signatureLine=computed(()=>signatureHint(game.value,preview.value))
 const signature=computed(()=>SIGNATURES[game.value.doctrine])
 const signatureNote=computed(()=>signatureStatus(game.value))
 const wagon = computed(() => activeWagon(game.value))
@@ -1334,7 +1337,7 @@ onBeforeUnmount(() => {
             </select><button class="key-ink" :disabled="!palmTarget" @click="playTrick(palmId)"><KeyMark name="trick"/>收入袖底</button>
           </div>
           <div v-else-if="trickArmed && hero.id==='voice'" class="trick-controls">
-            <select class="key-select" aria-label="复令的副队" v-model="palmId"><option :value="null" disabled>选复令副队</option>
+            <select class="key-select" aria-label="复令的副队" v-model="palmId" :disabled="!secondaryTypes.length"><option :value="null" disabled>{{ secondaryTypes.length?'选复令副队':'暂无副队' }}</option>
               <option v-for="type in secondaryTypes" :key="type" :value="type">{{ REGIMENTS[type].name }} ×{{ roleCounts[type] }}</option>
             </select>
             <button class="key-ink" :disabled="!canDeploy || !secondaryTypes.includes(palmId)" @click="playTrick(palmId)"><KeyMark name="trick"/>复令出牌</button>

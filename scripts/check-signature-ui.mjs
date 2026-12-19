@@ -8,6 +8,11 @@ import {formationHint,pickFormationHint} from '../src/formationHint.js'
 import {PERFORMERS} from '../src/performers.js'
 import {SIGNATURES} from '../src/signature.js'
 import * as E from '../src/engine.js'
+import {placements} from './build-placements.mjs'
+import {placementIdea} from '../src/growthCompare.js'
+
+const requests=placements()
+const team=g=>[g.rng,g.gold,g.energy,g.pendingRecruit?.unit.id,g.allies,g.combatLedger.orders]
 
 const url=process.env.LEGION_TEST_URL || 'http://127.0.0.1:5397'
 const offline=url.startsWith('file:')
@@ -16,7 +21,7 @@ const q=sel=>'document.querySelector('+JSON.stringify(sel)+')'
 const battle=g=>[g.phase,g.rng,g.baseHp,g.gold,g.stats.kills,g.lastCombatReport.totals,g.tacticsReport.signature]
 
 for(const [width,height] of [[1366,900],[1920,1080]]){
-  const dir=new URL('../output/mvp117/'+(offline?'offline/':'')+width+'x'+height+'/',import.meta.url)
+  const dir=new URL('../output/mvp118/'+(offline?'offline/':'')+width+'x'+height+'/',import.meta.url)
   await mkdir(dir,{recursive:true})
   await withBrowser(dir,async({send,run,click,wait,shot,pause,errors})=>{
     await send('Page.enable')
@@ -123,6 +128,49 @@ for(const [width,height] of [[1366,900],[1920,1080]]){
     assert.match(report,/实伤 46/)
     await shot('report')
     assert.deepEqual(battle(await resume()),battle(g))
+    const mirror=await resume(E.createGame({seed:5,doctrine:'arcane',difficulty:'veteran'}))
+    for(const [turn,key,score] of [[1,'high',15],[2,'flush',284]]){
+      const proposal=formationHint(mirror)
+      assert.deepEqual([proposal.key,proposal.score],[key,score])
+      if(turn===1)assert.match(proposal.why,/随打 3 张，留四张等同花/)
+      await visible('[data-formation-hint]')
+      await click('[data-formation-hint]')
+      assert(pickFormationHint(mirror,proposal))
+      assert.deepEqual((await saved()).selected,mirror.selected)
+      assert.deepEqual(team(await saved()),team(mirror))
+      await visible('.deploy-button')
+      await pause(200)
+      await shot('mirror-'+turn)
+      await click('.deploy-button')
+      assert(E.deploy(mirror))
+      await wait(read+'.stats.deploys==='+turn)
+      assert.deepEqual(team(await saved()),team(mirror))
+    }
+
+    for(const [name,snapshot] of Object.entries(requests)){
+      const game=await resume(E.restoreGame(snapshot))
+      const choice=placementIdea(game)
+      const action=choice.action==='training'?'training':'quick-fusion'
+      const id=game.pendingRecruit.unit.id
+      const idea='[data-placement-idea]'
+      await visible(idea)
+      assert(await run('(()=>{const el='+q(idea)+',r=el.getBoundingClientRect(),x=r.left+r.width/2;return [r.top+5,r.bottom-5].every(y=>el.contains(document.elementFromPoint(x,y)))})()'),'clipped '+name)
+      assert.equal(await run(q(idea)+'.dataset.ideaTarget'),choice.unit.id)
+      assert((await run(q(idea)+'.innerText')).includes(choice.reason))
+      await shot(name+'-idea')
+      await click(idea)
+      await pause(240)
+      const confirm=action==='training'?'.new-recruit footer .key-command':'[data-quick-fusion]'
+      await visible(confirm)
+      if(action==='quick-fusion')assert.equal(await run(q('[data-idea-preview]')+'.innerText'),choice.reason)
+      assert.deepEqual(team(await saved()),team(game))
+      await shot(name+'-preview')
+      await click(confirm)
+      assert(E.resolveRecruit(game,id,action,choice.unit.id))
+      await wait('!'+read+'.pendingRecruit')
+      assert.deepEqual(team(await saved()),team(game))
+      assert.deepEqual(team(await resume()),team(game))
+    }
     assert.deepEqual(errors,[])
     const result={width,height,hint,offer,report,combat:battle(g),errors}
     await writeFile(new URL('results.json',dir),JSON.stringify(result,null,2))

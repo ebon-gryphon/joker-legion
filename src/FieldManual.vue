@@ -1,4 +1,5 @@
 <script setup>
+import { VETERAN_MARKS } from './training.js'
 import { FINALE, rushRule } from './finale.js'
 import {FUSION_PRICES,FUSION_COST} from './forge.js'
 import {MUSTER_GROWTH as growth} from './campaignRules.js'
@@ -27,6 +28,7 @@ function replay(){page.value=0;emit('replay')}
     <details class="ui-card manual-topic"><summary class="key-disclosure">末手与压轴战术</summary>
       <p>第 {{ FINALE.fromWave }} 波起，打牌后可花 {{ FINALE.price }} 金选一项战术并出战，仅本波生效。普通出战可留金。若有假旗，另留押金。</p>
       <p>精兵 · 给一名二星或稀有以上的专职兵加 {{ FINALE.elitePower*100 }}% 攻疗与生命上限 {{ FINALE.eliteShield*100 }}% 的护盾。本人击杀敌军或用护盾挡下伤害，并存活守住本波，额外获得 {{ FINALE.eliteXp }} 经验。每波只奖一次，含归队经验最多累积 999，历练成长保留。</p>
+      <p>主将达到 {{ VETERAN_MARKS.at(-1) }} 经验后，历练等级封顶，属性仍可缓慢增长。满编时可点「试算集训」比较培养其他队友的收益。缺治疗时，可让后排队友兼修牧师，保留主将的专职资格。</p>
       <p>重奏 · 本波不加购出牌，用已研习的牌型收尾。将主令数值再传给全军，二级 ×{{ FINALE.reprise[2] }}，三级 ×{{ FINALE.reprise[3] }}。不再征兵或重复触发分支技能和道具。</p>
       <p>快攻 · 末手至少一张计分黑牌。每名士兵从首次普攻开始补击，次数为计分黑牌数加一（最多 {{ FINALE.maxBlack+1 }} 次），本波常规治疗保留 {{ FINALE.healing*100 }}%。{{ rushRule }}</p>
     </details>

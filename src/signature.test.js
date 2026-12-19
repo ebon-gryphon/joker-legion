@@ -5,6 +5,7 @@ import {SIGNATURES,signatureText,signatureOf,signatureOrder,signatureHint,signat
 import {availableHands} from './handRoutes.js'
 import {pickLine,playLines} from './roleLines.js'
 import {claimAvailableReward} from './rewardFixtures.js'
+import {damageUnit} from './combatHealth.js'
 import {campaign} from '../scripts/measure-signature-builds.mjs'
 
 const load=g=>{
@@ -114,7 +115,7 @@ test('夹层的藏牌跨波后必须实际参与计分，弃掉不会回溯发�
   assert(signatureOrder({doctrine:'voice'},{target:'knight'},'ranger'))
 })
 
-test('活扣险境 10 正常打出葫芦＋对子融合，致命脱身后自保一次，额外治疗仅取下一次普攻实伤',()=>{
+function paladinOpening(){
   const g=E.createGame({seed:10,doctrine:'escape',difficulty:'veteran'})
   for(const key of ['fullHouse','pair'])choose(g,availableHands(g).find(o=>o.plan.key===key).ids)
   const [guard,priest]=g.allies
@@ -122,21 +123,38 @@ test('活扣险境 10 正常打出葫芦＋对子融合，致命脱身后自保�
   assert(signatureOf(g,guard))
   assert(E.beginBattle(g))
   assert(E.useTrick(g,guard.id))
-  finish(g)
+  return g
+}
+
+test('活扣险境 10 首伤预支护盾，致命脱身只补差额，自疗仍只取脱身后的下一击',()=>{
+  const g=paladinOpening(),[guard]=g.allies
   assert(!g.tacticsReport.signature)
+  finish(g)
+  const first=g.lastCombatReport.tacticsReport.signature.members[0]
+  assert.deepEqual([first.shield,first.firstShield,first.healed,first.drained],[51,51,0,undefined])
+  assert.equal(g.tacticsReport.lifeline.saved,false)
+  assert.deepEqual(load(g).tacticsReport.signature,g.tacticsReport.signature)
   assert(claimAvailableReward(g))
   assert(E.nextWave(g))
+  assert(!g.tacticsReport.signature)
   assert(E.beginBattle(g))
   assert(E.useTrick(g,guard.id))
+  const fresh=load(g)
   while(g.phase==='battle' && !g.tacticsReport.signature)E.tick(g,E.STEP)
   assert.equal(g.tacticsReport.signature.targetId,guard.id)
+  assert.equal(g.tacticsReport.signature.members[0].firstShield,47)
+  assert(!g.tacticsReport.lifeline)
+  const early=load(g)
+  while(g.phase==='battle' && !g.tacticsReport.lifeline?.saved)E.tick(g,E.STEP)
+  assert.equal(g.allies[0].shield,48)
   const snapshot=load(g)
   const [{shield,drained}]=g.tacticsReport.signature.members
   assert.equal(shield,95)
   assert(!drained)
   const done=finish(g)
-  assert.deepEqual(finish(snapshot),done)
+  for(const from of [fresh,early,snapshot])assert.deepEqual(finish(from),done)
   const [m]=g.lastCombatReport.tacticsReport.signature.members
+  assert.equal(signatureResult('escape',m),'首次受伤发盾 47 · 脱身补盾 48 · 自疗 20.7')
   assert.equal(m.healed,20.7)
   assert(m.drained)
   assert.equal(g.phase,'shop')
@@ -175,4 +193,73 @@ for(const [actor,seed,route,wave,damage,shield] of [
 test('零伤害与未发动在战报中明确区分',()=>{
   assert.equal(signatureResult('iron',{used:false}),'本波未发动')
   assert.equal(signatureResult('arcane',{used:true,damage:0,absorbed:0}),'实伤 0 · 破盾 0')
+})
+
+test('圣骑士不会因纯挡伤发盾，非致命反复受伤不叠加，直接脱身仍领全额',()=>{
+  const g=paladinOpening(),[u]=g.allies
+  const {rng}=g
+  assert(u.shield>0)
+  assert.equal(damageUnit(g,u,u.shield),0)
+  assert(!g.tacticsReport.signature)
+  damageUnit(g,u,1)
+  const steady=g.combatLedger.talentEvents.find(t=>t.id==='all-steady')
+  assert.equal(steady.amount,19.02)
+  assert.equal(u.shield,51+steady.amount)
+  assert(!g.tacticsReport.lifeline)
+  damageUnit(g,u,u.shield+1)
+  assert.equal(u.shield,0)
+  assert.equal(g.tacticsReport.signature.members[0].shield,51)
+  assert.equal(g.rng,rng)
+  for(const patch of [{firstShield:-1},{firstShield:50},{firstShield:undefined},{drained:true}]){
+    const bad=E.snapshotGame(g)
+    Object.assign(bad.tacticsReport.signature.members[0],patch)
+    assert.equal(E.restoreGame(bad),null)
+  }
+  const direct=paladinOpening(),[v]=direct.allies
+  damageUnit(direct,v,v.hp+v.shield)
+  assert.equal(v.hp,1)
+  assert.equal(v.shield,101+steady.amount)
+  const old=load(direct)
+  assert.equal(signatureResult('escape',old.tacticsReport.signature.members[0]),'脱身发盾 101')
+  assert.deepEqual(finish(old),finish(direct))
+})
+
+test('替嗓改变手牌后复令失效时立即撤下蓄势预览',()=>{
+  const g=E.createGame({seed:8,doctrine:'voice'})
+  const ids=rank=>g.hand.filter(c=>c.rank===rank).slice(0,3).map(c=>c.id)
+  const first=ids('10')
+  assert.equal(first.length,3)
+  assert.match(signatureHint(g,E.previewHand(g,first)),/先招另一战团/)
+  choose(g,first)
+  const next=ids('4')
+  for(const id of next.slice(0,2))assert(E.selectCard(g,id))
+  assert(E.setOrderTarget(g,'healer'))
+  const plan=()=>E.previewHand(g,g.selected,{secondary:'ranger'})
+  assert.match(signatureHint(g,plan()),/将为 1 人蓄势/)
+  assert(E.selectCard(g,next[2]))
+  assert.equal(plan().secondary,undefined)
+  assert.match(signatureHint(g,plan()),/先招另一战团/)
+  assert(!E.useTrick(g,'ranger'))
+  assert(!g.tacticsReport.signature)
+})
+
+test('旧档六名枪兵同时蓄势可续存，超编额度不扩大普通档容量',()=>{
+  const g=E.createGame({seed:5,doctrine:'iron'})
+  const u=E.addUnit(g,'knight','ally',1,{identity:{suit:'♠',rank:'5',pattern:'twoPair'}})
+  while(g.allies.length<6)g.allies.push({...u,id:'legacy-'+g.allies.length})
+  const before=E.snapshotGame(g)
+  delete before.squadRules
+  const old=E.restoreGame(before)
+  assert.equal(old.legacyFieldSize,6)
+  assert(pickLine(old,playLines(old).find(o=>o.id==='role'),true))
+  assert(E.deploy(old))
+  assert(E.resolveRecruit(old,old.pendingRecruit.unit.id,'training',u.id))
+  assert.equal(load(old).tacticsReport.signature.members.length,6)
+  const forged=E.snapshotGame(old)
+  forged.legacyFieldSize=0
+  assert.equal(E.restoreGame(forged),null)
+  assert(E.beginBattle(old))
+  const copy=load(old)
+  assert.deepEqual(finish(old),finish(copy))
+  assert.equal(load(old).lastCombatReport.tacticsReport.signature.members.length,6)
 })
